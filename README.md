@@ -4,6 +4,30 @@
 
 **交付范围以第一周周报图 1 的完整 WBS 为准。** 访客与公共功能 13 项、学生 22 项、教师 23 项、预置管理员 14 项，共 17 个功能组、72 项功能。原图中的 Must 和 Should 全部纳入交付。下面列的是开发任务和通过标准，实际完成情况以测试记录为准。
 
+## 拉下来后先跑起来
+
+全组用 **JDK 21、Spring Boot、Maven、MySQL 8**。页面由同一个 Java 项目提供，使用 HTML、CSS 和原生 JavaScript。仓库带 Maven 启动脚本，本地默认用 H2 内存库，无需另装 Maven、Node 或 MySQL。
+
+1. 克隆仓库，用 IntelliJ IDEA 打开根目录的 `pom.xml`，把项目和 Maven 的 JDK 都选为 21。第一次启动需要联网下载依赖。
+2. 运行 [LearningApplication](src/main/java/cn/spm/learning/LearningApplication.java)。也可以在项目根目录启动，Windows PowerShell 用 `.\mvnw.cmd spring-boot:run`，macOS 或 Linux 用 `./mvnw spring-boot:run`。
+3. 打开 [本地联调页](http://127.0.0.1:8080/)，选择自己的岗位。如果 8080 被占用，启动前设置环境变量 `SERVER_PORT` 并打开对应端口。
+4. 从最新的 `main` 建个人分支，例如 `feat/e-assignments`。每人只改自己的模块。提交前在 Windows 运行 `.\mvnw.cmd verify`，macOS 或 Linux 运行 `./mvnw verify`，再提交合并请求，交给搭档复测。
+
+**当前是可运行的开发框架。** 下表每行已有一个本地只读示例，均从数据库查询。默认身份是学生甲，重启后恢复样例。登录、写入、文件传输和线上部署仍由各组员按下方清单完成。请勿把本地样例环境对外开放。
+
+| 负责人 | Java 模块 | 页面模块 | 本地 GET 示例，统一加 `/api/v1` |
+| --- | --- | --- | --- |
+| A · 课程管理与部署 | [platform](src/main/java/cn/spm/learning/platform) | [页面入口](src/main/resources/static/platform/index.js) | `/courses/1001` |
+| B · 账号与个人中心 | [accounts](src/main/java/cn/spm/learning/accounts) | [页面入口](src/main/resources/static/accounts/index.js) | `/me` |
+| C · 首页与公告 | [announcements](src/main/java/cn/spm/learning/announcements) | [页面入口](src/main/resources/static/announcements/index.js) | `/courses/1001/announcements` |
+| D · 课件与学习进度 | [materials](src/main/java/cn/spm/learning/materials) | [页面入口](src/main/resources/static/materials/index.js) | `/chapters/1101/materials` |
+| E · 作业与批改 | [assignments](src/main/java/cn/spm/learning/assignments) | [页面入口](src/main/resources/static/assignments/index.js) | `/assignments/2001` |
+| F · 出卷与阅卷 | [quizzes](src/main/java/cn/spm/learning/quizzes) | [页面入口](src/main/resources/static/quizzes/index.js) | `/quizzes/3001` |
+| G · 答卷与错题 | [attempts](src/main/java/cn/spm/learning/attempts) | [页面入口](src/main/resources/static/attempts/index.js) | `/me/attempts/5001` |
+| H · 成绩与学情 | [grades](src/main/java/cn/spm/learning/grades) | [页面入口](src/main/resources/static/grades/index.js) | `/me/grades/5001` |
+
+开发前先看 [统一标准与数据库分工](docs/standards.md) 和 [接口约定与请求示例](docs/api.md)。**不需要排队等前一个人做完。** 先用已有课程、作业、测验和答卷并行开发，依赖模块合并后，再用真实账号和新提交的数据跑完整流程。
+
 ## 八人分工
 
 每人负责自己模块的页面、接口、数据保存和自测。复测人换账号独立验证。分工按功能关联和实现难度安排，编号数量不代表工作量。

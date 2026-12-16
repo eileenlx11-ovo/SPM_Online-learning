@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>本地联调 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/dev.css">
+  <script type="module" src="/dev.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <div class="brand"><svg viewBox="0 0 40 38" width="36" height="36" aria-hidden="true">
+      <path fill="#196f67" d="M1 7l16 6v22L1 28zM39 7l-16 6v22l16-7z"/>
+      <path fill="#e99741" d="M5 4l15-4 15 4-15 6z"/>
+    </svg>SPM <span>在线学习</span></div>
+    <nav><a href="https://github.com/eileenlx11-ovo/SPM_Online-learning/blob/main/docs/standards.md">开发约定</a>
+    <a href="https://github.com/eileenlx11-ovo/SPM_Online-learning/blob/main/docs/api.md">接口文档</a>
+    <a href="https://github.com/eileenlx11-ovo/SPM_Online-learning#逐项验收">验收清单</a></nav>
+  </div></header>
+  <main class="wrap">
+    <h1>本地接口联调</h1>
+    <p class="intro">选择岗位，查看本地只读示例。当前模拟学生甲，重启后恢复样例。业务完成情况请对照验收清单。</p>
+    <div class="layout">
+      <div id="modules" role="group" aria-label="选择模块"></div>
+      <section aria-labelledby="title">
+        <h2 id="title"></h2>
+        <p id="detail"></p>
+        <div class="request"><b>GET</b><a id="path" target="_blank" rel="noopener"></a><button id="run">重新请求</button></div>
+        <div class="response">
+          <div class="tools"><span role="status" id="status"></span><button id="copy" disabled>复制结果</button></div>
+          <pre tabindex="0" aria-label="接口响应"><code id="result"></code></pre>
+        </div>
+        <div class="source">开发目录 <a id="java">Java</a><a id="web">页面</a></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

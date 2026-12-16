@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: spm-learning
+  profiles:
+    default: local
+  flyway:
+    clean-disabled: true
+  jackson:
+    time-zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 32MB
+
+server:
+  address: 127.0.0.1
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
