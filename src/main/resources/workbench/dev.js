@@ -51,6 +51,18 @@ async function loadModule(index) {
   }
 }
 
+byId("init").onclick = async () => {
+  const output = byId("init-result");
+  try {
+    const result = await fetch("/api/v1/auth/init-admin", { method:"POST" });
+    const { data, message } = await result.json();
+    output.textContent = result.ok ? (data.adminPassword
+      ? "请保存本次临时密码，刷新后不再显示。登录名 " + data.adminLoginName + "　密码 " + data.adminPassword
+      : "本地管理员已初始化，请用之前的密码登录。") : message;
+  } catch {
+    output.textContent = "初始化失败，请检查本地服务。";
+  }
+};
 byId("run").onclick = () => loadModule(active);
 byId("copy").onclick = async () => {
   const button = byId("copy");

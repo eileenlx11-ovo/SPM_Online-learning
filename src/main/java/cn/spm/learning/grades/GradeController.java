@@ -2,7 +2,6 @@ package cn.spm.learning.grades;
 
 import cn.spm.learning.accounts.CurrentUser;
 import cn.spm.learning.common.ApiResponse;
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,7 +11,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 
-@Profile("local")
 @RestController
 class GradeController {
     private final JdbcClient db;
