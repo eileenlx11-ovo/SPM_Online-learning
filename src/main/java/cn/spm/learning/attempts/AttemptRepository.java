@@ -46,7 +46,7 @@ class AttemptRepository {
         db.sql("SELECT id FROM quizzes WHERE id = ? FOR UPDATE").param(id).query(Long.class).single();
     }
 
-    // 暂存、交卷和简答批改仅互斥同一份答卷，其他学生可以同时作答。
+    // 同一份答卷的暂存、交卷和简答批改串行执行，避免读到旧的答卷状态。
     void lockAttempt(long id) {
         db.sql("SELECT id FROM attempts WHERE id = ? FOR UPDATE").param(id).query(Long.class).single();
     }

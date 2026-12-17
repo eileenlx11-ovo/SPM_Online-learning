@@ -4,10 +4,11 @@ import cn.spm.learning.common.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.List;
-import java.util.Map;
 
 import static cn.spm.learning.attempts.AttemptModels.*;
 
@@ -17,10 +18,12 @@ import static cn.spm.learning.attempts.AttemptModels.*;
 class AttemptWorkflowController {
     private final AttemptService service;
     private final AttemptSecurity security;
+    private final AttemptAccess access;
 
-    AttemptWorkflowController(AttemptService service, AttemptSecurity security) {
+    AttemptWorkflowController(AttemptService service, AttemptSecurity security, AttemptAccess access) {
         this.service = service;
         this.security = security;
+        this.access = access;
     }
 
     @ModelAttribute
@@ -29,9 +32,11 @@ class AttemptWorkflowController {
         security.check(request);
     }
 
+    // 旧版演练页的 fetch 会跟随跳转，继续从 data.csrfToken 读取登录令牌。
     @GetMapping("/me/attempts/security")
-    ApiResponse<Map<String, String>> security(HttpServletRequest request) {
-        return ApiResponse.ok(Map.of("csrfToken", security.token(request)));
+    ResponseEntity<Void> security() {
+        access.student();
+        return ResponseEntity.status(302).location(URI.create("/api/v1/auth/session")).build();
     }
 
     @GetMapping("/me/attempts/courses")

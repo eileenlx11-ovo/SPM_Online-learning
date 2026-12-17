@@ -14,7 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:g-production;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
         "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa", "spring.datasource.password="
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spm.admin.password=FixtureOnly123"
 })
 @ActiveProfiles("mysql")
 @AutoConfigureMockMvc
@@ -30,6 +31,7 @@ class AttemptProductionIsolationTest {
         http.perform(post("/api/v1/quizzes/3001/attempts")).andExpect(status().isUnauthorized());
         http.perform(get("/attempts/study.html")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"));
-        http.perform(get("/")).andExpect(status().isNotFound());
+        http.perform(get("/")).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/platform/index.html"));
     }
 }

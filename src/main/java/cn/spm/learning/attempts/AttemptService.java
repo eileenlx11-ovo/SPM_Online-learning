@@ -1,5 +1,7 @@
 package cn.spm.learning.attempts;
 
+import cn.spm.learning.platform.AuditLog;
+import cn.spm.learning.platform.SubmissionGuard;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
@@ -18,11 +20,16 @@ public class AttemptService {
     private final AttemptRepository repo;
     private final AttemptAccess access;
     private final ObjectMapper json;
+    private final SubmissionGuard guard;
+    private final AuditLog audit;
 
-    AttemptService(AttemptRepository repo, AttemptAccess access, ObjectMapper json) {
+    AttemptService(AttemptRepository repo, AttemptAccess access, ObjectMapper json,
+                   SubmissionGuard guard, AuditLog audit) {
         this.repo = repo;
         this.access = access;
         this.json = json;
+        this.guard = guard;
+        this.audit = audit;
     }
 
     public List<Course> courses() { return repo.courses(access.student()); }
@@ -47,10 +54,10 @@ public class AttemptService {
         publishedQuiz(quizId, studentId);
         repo.lockQuiz(quizId);
         var quiz = publishedQuiz(quizId, studentId);
+        guard.quiz(quizId);
         var previous = repo.attempts(quizId, studentId);
         var draft = previous.stream().filter(a -> "DRAFT".equals(a.status())).findFirst();
         if (draft.isPresent()) return receipt(draft.get());
-        active(quiz);
         if (previous.size() >= quiz.maxAttempts()) throw AttemptException.conflict("已达到该测验的提交次数限制");
         var items = repo.items(quizId, null);
         if (items.isEmpty()) throw AttemptException.conflict("试卷尚未配置题目，请联系教师");
@@ -119,7 +126,7 @@ public class AttemptService {
     public GradeResult gradeShortAnswer(long attemptId, long questionId, BigDecimal score, String feedback) {
         var attempt = repo.attempt(attemptId);
         var quiz = repo.quiz(attempt.quizId());
-        access.teacher(quiz.courseId());
+        long teacherId = access.teacher(quiz.courseId());
         repo.lockAttempt(attemptId);
         attempt = repo.attempt(attemptId);
         if ("DRAFT".equals(attempt.status())) throw AttemptException.conflict("草稿答卷不能批改");
@@ -133,6 +140,7 @@ public class AttemptService {
         repo.score(attemptId, questionId, score, feedback);
         boolean graded = repo.items(quiz.id(), attemptId).stream().allMatch(q -> q.score() != null);
         repo.finishGrading(attemptId, graded);
+        audit.record(teacherId, AuditLog.Action.UPDATE, AuditLog.Target.GRADE, attemptId, true);
         return new GradeResult(attemptId, graded ? "GRADED" : "SUBMITTED");
     }
 
@@ -188,11 +196,7 @@ public class AttemptService {
 
     private void editable(AttemptRepository.Attempt attempt) {
         if (!"DRAFT".equals(attempt.status())) throw AttemptException.conflict("已交答卷不能修改");
-        active(repo.quiz(attempt.quizId()));
-    }
-
-    private void active(AttemptRepository.Quiz quiz) {
-        if (!"ACTIVE".equals(quiz.courseStatus())) throw AttemptException.conflict("课程已归档，不能新增或修改作答");
+        guard.attempt(attempt.id());
     }
 
     private Receipt receipt(AttemptRepository.Attempt attempt) {

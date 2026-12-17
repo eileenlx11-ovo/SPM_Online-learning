@@ -85,6 +85,14 @@ textarea:focus-visible {
   margin-left: 12px;
   letter-spacing: 0;
 }
+#account-link {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#login-panel {
+  margin-top: 24px;
+}
 main {
   max-width: 1128px;
   padding: 42px 24px 20px;

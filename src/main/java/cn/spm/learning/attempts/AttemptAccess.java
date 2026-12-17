@@ -1,26 +1,23 @@
 package cn.spm.learning.attempts;
 
 import cn.spm.learning.accounts.CurrentUser;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 class AttemptAccess {
-    private final ObjectProvider<CurrentUser> identities;
+    private final CurrentUser currentUser;
     private final JdbcClient db;
 
-    AttemptAccess(ObjectProvider<CurrentUser> identities, JdbcClient db) {
-        this.identities = identities;
+    AttemptAccess(CurrentUser currentUser, JdbcClient db) {
+        this.currentUser = currentUser;
         this.db = db;
     }
 
     record Actor(long id, String role, String status) {}
 
     Actor actor() {
-        CurrentUser identity = identities.getIfAvailable();
-        if (identity == null) throw AttemptException.unauthenticated();
-        long id = identity.requireId();
+        long id = currentUser.requireId();
         Actor actor = db.sql("SELECT id, role, status FROM users WHERE id = ?").param(id)
                 .query(Actor.class).optional().orElseThrow(AttemptException::unauthenticated);
         if (!"ACTIVE".equals(actor.status())) throw AttemptException.unauthenticated();

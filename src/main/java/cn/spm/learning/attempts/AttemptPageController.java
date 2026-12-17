@@ -5,7 +5,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** MySQL 环境关闭了通用静态资源映射；仅公开 G 自己的三个业务页面资源。 */
+/** 为两个环境提供相同的答卷页面地址和资源类型。 */
 @RestController
 class AttemptPageController {
     @GetMapping(value = "/attempts/study.html", produces = "text/html;charset=UTF-8")

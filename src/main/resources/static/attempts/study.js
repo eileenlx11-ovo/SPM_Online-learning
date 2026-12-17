@@ -26,7 +26,21 @@ function message(text, error = false) {
   $('message').className = error ? 'error' : '';
   $('message').hidden = !text;
 }
+function showLogin(title) {
+  clearTimeout(saveTimer);
+  message('');
+  csrf = null;
+  paper = null;
+  $('submit-dialog').close('cancel');
+  $('account-link').textContent = '账号与个人中心';
+  $('study-nav').hidden = true;
+  $('login-title').textContent = title;
+  $('login-panel').hidden = false;
+  for (const id of ['course', 'quiz-list', 'workspace', 'wrong-list']) $(id).replaceChildren();
+  show('login');
+}
 async function api(path, method = 'GET', body) {
+  const token = csrf;
   const response = await fetch('/api/v1' + path, {
     method,
     credentials: 'same-origin',
@@ -37,13 +51,20 @@ async function api(path, method = 'GET', body) {
     body: body ? JSON.stringify(body) : undefined
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.message || '请求失败，请稍后重试');
+  if (token !== csrf) throw new DOMException('登录状态已改变', 'AbortError');
+  if (!response.ok) {
+    const error = new Error(result.message || '请求失败，请稍后重试');
+    error.status = response.status;
+    throw error;
+  }
   return result.data;
 }
 async function run(action) {
   try {
     await action();
   } catch (error) {
+    if (error.name === 'AbortError') return;
+    if (error.status === 401) return showLogin('登录已失效，请重新登录');
     message(error.message || '网络异常，请检查连接后重试。', true);
   }
 }
@@ -95,6 +116,7 @@ async function leave(view) {
   }
 }
 async function loadQuizzes() {
+  message('');
   const list = $('quiz-list');
   list.replaceChildren(el('p', '正在读取测验…', 'muted'));
   const courseId = $('course').value;
@@ -312,6 +334,7 @@ function flush(force = false) {
   if (!paper || paper.status !== 'DRAFT' || paper.courseArchived) return Promise.resolve();
   clearTimeout(saveTimer);
   const task = async () => {
+    if (!paper) return;
     if (savedVersion === version && !force) return;
     const snapshot = version,
       id = paper.id,
@@ -325,7 +348,7 @@ function flush(force = false) {
           ? '已保存 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
           : '有待保存的作答';
     } catch (error) {
-      $('save-state').textContent = '保存失败，请手动重试';
+      if ($('save-state')) $('save-state').textContent = '保存失败，请手动重试';
       throw error;
     }
   };
@@ -356,6 +379,7 @@ async function confirmSubmit() {
     await openPaper(id);
     message('交卷成功，已保存第 ' + receipt.attemptNo + ' 次作答。');
   } catch (error) {
+    if (error.status === 401 || paper?.id !== id) throw error;
     // 服务端可能已完成交卷。先查回执，避免重试时用草稿覆盖已交答卷。
     const latest = await api('/me/attempts/' + id + '/paper').catch(() => null);
     if (!latest || latest.status === 'DRAFT') throw error;
@@ -433,9 +457,22 @@ window.addEventListener('beforeunload', (event) => {
     event.returnValue = '';
   }
 });
-await run(async () => {
-  csrf = (await api('/me/attempts/security')).csrfToken;
+async function refreshSession() {
+  const session = await api('/auth/session');
+  if (!session) return showLogin('请先登录学生账号');
+  if (session.account.role !== 'STUDENT') return showLogin('请切换到学生账号');
+  if (csrf === session.csrfToken) return;
+  if (csrf) {
+    showLogin('登录账号已切换');
+    history.replaceState(null, '', location.pathname);
+  }
+  message('');
   const courses = await api('/me/attempts/courses');
+  csrf = session.csrfToken;
+  $('account-link').textContent = session.account.displayName + ' · 个人中心';
+  $('login-panel').hidden = true;
+  $('study-nav').hidden = false;
+  show('quiz');
   $('course').replaceChildren();
   courses.forEach((course) => {
     const option = el('option', course.title + (course.status === 'ARCHIVED' ? '（已归档）' : ''));
@@ -443,6 +480,21 @@ await run(async () => {
     $('course').append(option);
   });
   const restore = /^#attempt=([1-9]\d*)$/.exec(location.hash);
-  if (restore) await openPaper(restore[1]);
-  else await loadQuizzes();
+  if (!restore) return loadQuizzes();
+  try {
+    await openPaper(restore[1]);
+  } catch (error) {
+    if (error.status !== 404 && error.status !== 400) throw error;
+    history.replaceState(null, '', location.pathname);
+    await loadQuizzes();
+    message('该答卷不可用，请从你的测验列表中选择。', true);
+  }
+}
+$('check-session').onclick = () => run(refreshSession);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) run(refreshSession);
 });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) run(refreshSession);
+});
+await run(refreshSession);

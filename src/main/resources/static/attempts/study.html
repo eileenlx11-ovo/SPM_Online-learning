@@ -10,19 +10,27 @@
   <body>
     <header class="site-header">
       <a class="brand" href="/">SPM <span>在线学习</span></a>
-      <span>学习中心</span>
+      <a id="account-link" href="/accounts/index.html" class="text-link">账号与个人中心</a>
     </header>
     <main>
       <div class="heading">
         <h1>答卷与错题</h1>
         <a href="/" class="text-link" id="home-link">返回首页 ↗</a>
       </div>
-      <nav aria-label="学习导航">
+      <section class="card" id="login-panel" hidden>
+        <h2 id="login-title">请先登录学生账号</h2>
+        <p class="muted">登录后回到本页，即可查看测验、继续作答和练习错题。</p>
+        <div class="actions">
+          <a href="/accounts/index.html" target="_blank" rel="noopener">前往账号页登录 ↗</a>
+          <button id="check-session" class="secondary">我已登录，继续</button>
+        </div>
+      </section>
+      <nav id="study-nav" aria-label="学习导航" hidden>
         <button id="quiz-tab" class="tab active" aria-current="page">课程测验</button>
         <button id="wrong-tab" class="tab">我的错题</button>
       </nav>
       <p id="message" role="status" aria-live="polite" hidden></p>
-      <section id="quiz-section" aria-label="课程测验">
+      <section id="quiz-section" aria-label="课程测验" hidden>
         <div class="toolbar">
           <label for="course">当前课程</label>
           <select id="course">
