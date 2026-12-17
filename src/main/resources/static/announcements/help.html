@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="SPM 在线学习帮助中心：操作指南、常见问题和项目团队说明。">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+  <title>帮助中心 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/announcements/style.css">
+  <script type="module" src="/announcements/help.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="shell">
+    <section class="help-hero" aria-labelledby="help-title">
+      <p class="eyebrow">HELP &amp; GUIDE</p>
+      <h1 id="help-title">帮助中心</h1>
+      <p>按照页面上的真实入口完成教师发卷和学生交卷，也可以在这里快速定位登录、课件与交卷异常的处置方法。</p>
+      <div class="help-context">
+        <span id="help-course-chip" class="context-chip">当前课程读取中</span>
+        <a id="back-to-course" href="/announcements/index.html">← 返回课程首页</a>
+        <a href="#guides">操作指南</a>
+        <a href="#faq">常见问题</a>
+        <a href="#about">关于我们</a>
+      </div>
+    </section>
+
+    <div id="page-error" class="notice error" hidden></div>
+
+    <section id="guides" class="help-section" aria-labelledby="guides-heading">
+      <div class="help-section-head">
+        <p class="eyebrow">STEP BY STEP</p>
+        <h2 id="guides-heading">操作指南</h2>
+        <p>入口名称与全站公共导航及业务页面保持一致。</p>
+      </div>
+      <div id="guide-list" class="guide-grid"></div>
+    </section>
+
+    <section id="faq" class="help-section" aria-labelledby="faq-heading">
+      <div class="help-section-head">
+        <p class="eyebrow">TROUBLESHOOTING</p>
+        <h2 id="faq-heading">常见问题</h2>
+        <p>遇到问题时先按以下顺序排查，仍无法解决再联系任课教师或管理员。</p>
+      </div>
+      <div id="faq-list" class="faq-list"></div>
+    </section>
+
+    <section id="about" class="help-section" aria-labelledby="about-heading">
+      <div class="help-section-head">
+        <p class="eyebrow">ABOUT US</p>
+        <h2 id="about-heading">关于我们</h2>
+        <p>了解网站建设目标和八人协作分工。</p>
+      </div>
+      <div id="about-list" class="about-grid"></div>
+    </section>
+
+    <section class="help-footer-card" aria-label="返回课程">
+      <div>
+        <strong id="return-course-label">返回原课程继续查看公告</strong>
+        <p>切换帮助栏不会丢失你进入帮助页前选择的课程。</p>
+      </div>
+      <a id="return-course-button" class="button button-primary" href="/announcements/index.html">返回课程首页</a>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

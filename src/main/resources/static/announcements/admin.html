@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+  <title>异常公告处理 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/announcements/style.css">
+  <script type="module" src="/announcements/admin.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="shell">
+    <section id="auth-gate" class="panel gate" hidden>
+      <div class="gate-icon" aria-hidden="true">!</div>
+      <h1>管理员登录后处理异常公告</h1>
+      <p>编辑修正、下线公告和查看维护记录均校验管理员会话、CSRF 令牌与真实操作日志。</p>
+      <div class="gate-actions">
+        <a class="button button-primary" href="/accounts/index.html">前往账号与个人中心</a>
+        <a class="button" href="/announcements/index.html">返回课程首页</a>
+      </div>
+    </section>
+
+    <div id="admin-app" hidden>
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">ADMIN CONSOLE</p>
+          <h1>异常公告处理</h1>
+          <p>管理员可修正已发布公告或将其下线；下线后首页列表与旧链接均不可读，维护记录继续保留在操作日志中。</p>
+        </div>
+        <div class="heading-actions">
+          <a class="button" href="/announcements/manage.html">教师公告管理</a>
+          <a class="button" href="/platform/index.html">课程管理</a>
+        </div>
+      </div>
+
+      <div id="page-notice" class="notice" hidden></div>
+
+      <div class="two-column">
+        <section class="panel" aria-labelledby="admin-list-heading">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">ANNOUNCEMENTS</p>
+              <h2 id="admin-list-heading">公告处理</h2>
+              <p>可按课程与状态筛选；已下线公告仍在此处保留状态记录。</p>
+            </div>
+            <span id="admin-count" class="count-pill">0 条</span>
+          </div>
+          <form id="filter-form" class="filters">
+            <div class="field">
+              <label for="filter-course">课程</label>
+              <select id="filter-course"><option value="">全部课程</option></select>
+            </div>
+            <div class="field">
+              <label for="filter-status">状态</label>
+              <select id="filter-status">
+                <option value="">全部状态</option>
+                <option value="PUBLISHED">已发布</option>
+                <option value="OFFLINE">已下线</option>
+              </select>
+            </div>
+            <button class="primary" type="submit">筛选</button>
+          </form>
+          <div id="admin-list" class="admin-list" aria-live="polite"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="records-heading">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">AUDIT TRAIL</p>
+              <h2 id="records-heading">维护记录</h2>
+              <p>读取 A 岗操作日志接口，记录发布、修正、删除与下线。</p>
+            </div>
+            <button id="refresh-logs" class="button-small" type="button">刷新记录</button>
+          </div>
+          <div id="log-list" class="log-list" aria-live="polite"></div>
+          <p class="help-text">完整日志可在课程管理的「操作日志」中按对象编号继续查询。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-title">
+    <form id="edit-form" class="dialog-card">
+      <p class="eyebrow">CORRECT ANNOUNCEMENT</p>
+      <h2 id="edit-title">编辑修正公告</h2>
+      <p class="help-text">修正已发布公告后，访客和学生会立即看到新内容，操作日志会记入本次管理员修正。</p>
+      <input id="edit-id" type="hidden">
+      <div class="form-grid" style="margin-top:18px">
+        <div class="field">
+          <label for="edit-title-input">公告标题</label>
+          <input id="edit-title-input" maxlength="160" required>
+        </div>
+        <div class="field">
+          <label for="edit-content-input">公告正文</label>
+          <textarea id="edit-content-input" rows="8" maxlength="10000" required></textarea>
+        </div>
+        <p id="edit-error" class="notice error" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="edit-cancel" type="button">取消</button>
+        <button id="edit-save" class="primary" type="submit">保存修正</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="offline-dialog" aria-labelledby="offline-title">
+    <div class="dialog-card">
+      <p class="eyebrow">OFFLINE ANNOUNCEMENT</p>
+      <h2 id="offline-title">确认下线这条公告？</h2>
+      <p id="offline-message" class="help-text"></p>
+      <div class="dialog-actions">
+        <button id="offline-cancel" type="button">取消</button>
+        <button id="offline-confirm" type="button" class="danger">确认下线</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

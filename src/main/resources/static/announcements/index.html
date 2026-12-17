@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="SPM 在线学习课程首页：查看课程介绍、教学团队和课程公告。">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+  <title>课程首页 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/announcements/style.css">
+  <script type="module" src="/announcements/home.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="shell">
+    <div id="page-error" class="notice error" hidden></div>
+    <section class="home-hero" aria-labelledby="course-title">
+      <div class="hero-copy">
+        <p class="eyebrow">SPM · 课程首页</p>
+        <h1 id="course-title">正在读取课程…</h1>
+        <p id="course-description" class="hero-description"></p>
+        <div class="hero-meta">
+          <span id="live-status" class="live-chip"><span class="live-dot" aria-hidden="true"></span><span id="live-text">正在连接实时同步</span></span>
+          <span id="course-id-chip" class="live-chip">课程编号读取中</span>
+        </div>
+      </div>
+      <aside class="hero-side" aria-label="切换课程">
+        <div>
+          <p class="eyebrow">COURSE SWITCH</p>
+          <h2>切换课程</h2>
+          <p>课程介绍、教学团队与公告均读取课程模块的统一数据。</p>
+        </div>
+        <div class="course-picker">
+          <label for="course-select">当前查看课程</label>
+          <select id="course-select" aria-label="选择课程"></select>
+        </div>
+      </aside>
+    </section>
+
+    <div class="home-grid">
+      <section id="team-section" class="panel" aria-labelledby="team-heading">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">TEACHING TEAM</p>
+            <h2 id="team-heading">教学团队</h2>
+            <p>团队成员与分工来自当前课程的课程资料。</p>
+          </div>
+        </div>
+        <div id="team-list" class="team-grid" aria-live="polite"></div>
+      </section>
+
+      <section id="announcements" class="panel" aria-labelledby="announcements-heading">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">COURSE NOTICE</p>
+            <h2 id="announcements-heading">课程公告</h2>
+            <p>只展示本课程已发布且未下线的公告，按发布时间倒序排列。</p>
+          </div>
+          <span id="announcement-count" class="count-pill">0 条</span>
+        </div>
+        <div id="announcement-list" class="announcement-list" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <dialog id="announcement-dialog" aria-labelledby="modal-title">
+    <article class="dialog-card">
+      <header class="dialog-head">
+        <div>
+          <p class="eyebrow">公告全文</p>
+          <h2 id="modal-title"></h2>
+        </div>
+        <button id="modal-close" class="dialog-close" type="button" aria-label="关闭公告">×</button>
+      </header>
+      <p id="modal-meta" class="dialog-meta"></p>
+      <div id="modal-content" class="announcement-body"></div>
+      <footer class="dialog-actions">
+        <a id="modal-help" class="text-link" href="/announcements/help.html">在帮助中心查看学习指南</a>
+        <button id="modal-done" type="button" class="primary">关闭</button>
+      </footer>
+    </article>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

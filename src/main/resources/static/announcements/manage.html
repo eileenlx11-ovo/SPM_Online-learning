@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+  <title>公告管理 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/announcements/style.css">
+  <script type="module" src="/announcements/manage.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header id="site-header"></header>
+
+  <main id="main" class="shell">
+    <section id="auth-gate" class="panel gate" hidden>
+      <div class="gate-icon" aria-hidden="true">!</div>
+      <h1 id="gate-title">教师登录后管理公告</h1>
+      <p id="gate-message">公告管理使用真实登录会话和课程成员权限，未登录、学生或非本课程教师不能发布公告。</p>
+      <div class="gate-actions">
+        <a class="button button-primary" href="/accounts/index.html">前往账号与个人中心</a>
+        <a class="button" href="/announcements/index.html">返回课程首页</a>
+      </div>
+    </section>
+
+    <div id="manage-app" hidden>
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">TEACHER WORKSPACE</p>
+          <h1>公告管理</h1>
+          <p>发布、修改或删除本课程公告。操作提交后会通过真实数据库保存，并向已打开的首页实时同步。</p>
+        </div>
+        <div class="heading-actions">
+          <label for="manage-course" class="help-text">当前课程</label>
+          <select id="manage-course" aria-label="选择要管理的课程" style="min-width:230px"></select>
+          <a id="admin-link" class="button" href="/announcements/admin.html" hidden>异常公告处理</a>
+        </div>
+      </div>
+
+      <div id="page-notice" class="notice" hidden></div>
+
+      <div class="management-grid">
+        <section class="panel" aria-labelledby="form-title">
+          <p class="eyebrow">EDITOR</p>
+          <h2 id="form-title">发布新公告</h2>
+          <p class="help-text">标题最多 160 个字符，正文最多 10000 个字符。</p>
+          <form id="announcement-form" class="form-grid" novalidate>
+            <div class="field">
+              <label for="announcement-title">公告标题</label>
+              <input id="announcement-title" name="title" maxlength="160" autocomplete="off" required placeholder="例如：第一次作业安排">
+            </div>
+            <div class="field">
+              <label for="announcement-content">公告正文</label>
+              <textarea id="announcement-content" name="content" rows="8" maxlength="10000" required placeholder="填写完整公告内容"></textarea>
+            </div>
+            <p id="form-error" class="notice error" hidden></p>
+            <div class="form-actions">
+              <button id="submit-button" class="primary" type="submit">发布公告</button>
+              <button id="cancel-edit" class="button-ghost" type="button" hidden>取消编辑</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="managed-heading">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">COURSE ANNOUNCEMENTS</p>
+              <h2 id="managed-heading">本课程公告</h2>
+              <p>包含已发布与已下线公告；已下线公告不能再次编辑。</p>
+            </div>
+            <span id="managed-count" class="count-pill">0 条</span>
+          </div>
+          <div id="managed-list" class="managed-list" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <div class="dialog-card">
+      <p class="eyebrow">DELETE ANNOUNCEMENT</p>
+      <h2 id="delete-title">删除这条公告？</h2>
+      <p id="delete-message" class="help-text"></p>
+      <div class="dialog-actions">
+        <button id="delete-cancel" type="button">取消</button>
+        <button id="delete-confirm" type="button" class="danger">确认删除</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
