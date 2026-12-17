@@ -559,6 +559,44 @@ class AssignmentModuleTest {
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
     }
 
+    // ---------- 样例数据：演示提交文件可以下载 ----------
+
+    @Test
+    void seededSampleSubmissions_haveDownloadablePdfContent() throws Exception {
+        // R__sample.sql 只有 stored_files 元数据，演示提交文件的内容在下载时按元数据生成合法 PDF
+        MvcResult a = mock.perform(as(STUDENT_A, get("/api/v1/submissions/2101/file")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Content-Length", "2048"))
+                .andReturn();
+        byte[] aBytes = a.getResponse().getContentAsByteArray();
+        assertThat(aBytes).hasSize(2048);
+        assertThat(new String(aBytes, 0, 8, StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4");
+        assertThat(new String(aBytes, StandardCharsets.ISO_8859_1)).contains("startxref").endsWith("%%EOF\n");
+
+        // 学生乙不能下载学生甲的样例提交，但可以下载自己的
+        mock.perform(as(STUDENT_B, get("/api/v1/submissions/2101/file")))
+                .andExpect(status().isNotFound());
+        MvcResult b = mock.perform(as(STUDENT_B, get("/api/v1/submissions/2102/file")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andReturn();
+        byte[] bBytes = b.getResponse().getContentAsByteArray();
+        assertThat(bBytes).hasSize(3072);
+        assertThat(bBytes).isNotEqualTo(aBytes);
+
+        // 教师可以下载任一学生的样例提交，批量打包里两份文件都能取出且是 PDF
+        mock.perform(as(TEACHER, get("/api/v1/submissions/2102/file")))
+                .andExpect(status().isOk());
+        MvcResult archive = mock.perform(as(TEACHER, get("/api/v1/assignments/2001/submissions/archive")))
+                .andExpect(status().isOk())
+                .andReturn();
+        Map<String, byte[]> entries = unzip(archive.getResponse().getContentAsByteArray());
+        assertThat(entries).hasSize(2);
+        assertThat(entries.values()).allSatisfy(bytes ->
+                assertThat(new String(bytes, 0, 8, StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4"));
+    }
+
     // ---------- 权限与越权总检查 ----------
 
     @Test

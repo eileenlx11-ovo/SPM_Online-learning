@@ -62,6 +62,11 @@ class LocalStoredFileGateway implements StoredFileGateway {
         try {
             return Files.readAllBytes(path);
         } catch (IOException ex) {
+            // 样例数据只有 stored_files 元数据、磁盘上没有文件内容，下载演示文件时即时生成
+            byte[] demoContent = DemoFileContent.forMissingDemoFile(meta);
+            if (demoContent != null) {
+                return demoContent;
+            }
             throw ApiException.notFound("文件内容不存在或已被清理");
         }
     }
