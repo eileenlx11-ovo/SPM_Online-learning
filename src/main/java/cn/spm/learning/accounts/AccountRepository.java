@@ -1,6 +1,5 @@
 package cn.spm.learning.accounts;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -15,7 +14,6 @@ import static cn.spm.learning.accounts.AccountDtos.AccountView;
 
 /** users 表的读写只在这里出现，SQL 全部参数化。 */
 @Repository
-@Profile("local")
 class AccountRepository {
     private final JdbcClient db;
 
@@ -34,9 +32,10 @@ class AccountRepository {
     }
 
     Optional<StoredCredential> findCredentialByLoginName(String loginName) {
-        return db.sql("SELECT id, password_hash FROM users WHERE login_name = ?")
+        return db.sql("SELECT id, password_hash, session_version, status FROM users WHERE login_name = ?")
                 .params(loginName)
-                .query((rs, row) -> new StoredCredential(rs.getLong("id"), rs.getString("password_hash")))
+                .query((rs, row) -> new StoredCredential(rs.getLong("id"), rs.getString("password_hash"),
+                        rs.getLong("session_version"), rs.getString("status")))
                 .optional();
     }
 
@@ -61,13 +60,13 @@ class AccountRepository {
     }
 
     void updatePassword(long userId, String passwordHash) {
-        db.sql("UPDATE users SET password_hash = ? WHERE id = ?")
+        db.sql("UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?")
                 .params(passwordHash, userId)
                 .update();
     }
 
     void updateStatus(long userId, String status) {
-        db.sql("UPDATE users SET status = ? WHERE id = ?")
+        db.sql("UPDATE users SET status = ?, session_version = session_version + 1 WHERE id = ?")
                 .params(status, userId)
                 .update();
     }
@@ -100,19 +99,9 @@ class AccountRepository {
                 .single();
     }
 
-    List<String> loginsWithoutPassword() {
-        return db.sql("SELECT login_name FROM users WHERE password_hash IS NULL ORDER BY id")
-                .query(String.class)
-                .list();
-    }
-
-    void writeAudit(Long actorId, String action, String targetType, Long targetId, boolean success) {
-        db.sql("""
-                        INSERT INTO audit_logs (actor_id, action, target_type, target_id, success)
-                        VALUES (?, ?, ?, ?, ?)
-                        """)
-                .params(actorId, action, targetType, targetId, success)
-                .update();
+    String activeRole(long id, long version) {
+        return db.sql("SELECT role FROM users WHERE id=? AND status='ACTIVE' AND session_version=?")
+                .params(id, version).query(String.class).optional().orElseThrow(AccountException::unauthenticated);
     }
 
     Optional<StoredFile> findFile(long fileId) {
@@ -158,7 +147,7 @@ class AccountRepository {
         return new AccountView(id, loginName, displayName, role, status, avatarFileId, createdAt);
     }
 
-    record StoredCredential(long id, String passwordHash) {
+    record StoredCredential(long id, String passwordHash, long sessionVersion, String status) {
     }
 
     record StoredFile(long id, String originalName, String contentType, long sizeBytes) {

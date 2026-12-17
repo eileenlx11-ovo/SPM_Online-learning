@@ -1,14 +1,9 @@
 package cn.spm.learning.accounts;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/**
- * 从会话读取身份的实现只在 local 装载，联调环境由组长统一接入真实会话。
- * 每次取身份都复核账号状态，禁用后已有会话立即失效，覆盖所有引用 CurrentUser 的模块。
- */
+/** 每次访问受保护资源都核对当前账号状态和会话版本。 */
 @Component
-@Profile("local")
 class SessionCurrentUser implements CurrentUser {
     private final SessionAuth auth;
     private final AccountRepository repository;
@@ -20,11 +15,23 @@ class SessionCurrentUser implements CurrentUser {
 
     @Override
     public long requireId() {
-        long id = auth.requireId();
-        var account = repository.findById(id).orElseThrow(AccountException::unauthenticated);
-        if (!"ACTIVE".equals(account.status())) {
-            throw AccountException.unauthenticated();
-        }
+        return requireRole(false);
+    }
+
+    @Override
+    public long requireAdmin() {
+        return requireRole(true);
+    }
+
+    private long requireRole(boolean admin) {
+        long id = auth.currentUserId().orElseThrow(AccountException::unauthenticated);
+        String role = repository.activeRole(id, auth.version());
+        if (admin && !"ADMIN".equals(role)) throw AccountException.forbidden("需要管理员权限");
         return id;
+    }
+
+    @Override
+    public void requireCsrf(String token) {
+        auth.requireCsrf(token);
     }
 }

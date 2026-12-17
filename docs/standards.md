@@ -21,7 +21,7 @@
 
 - 后端放在 `src/main/java/cn/spm/learning/<模块>`，页面放在 `src/main/resources/static/<模块>`，测试放在 `src/test/java/cn/spm/learning/<模块>`。入口见 [README](../README.md)。联调页位于 `src/main/resources/workbench`，组员写业务页面时无需改它。
 - Controller 接收参数并返回明确的响应对象，Service 负责业务规则、权限与事务，Repository 用参数化 SQL。现有示例是单条只读查询，新增业务时按这三个职责拆分。跨模块写入调用负责人的服务，避免两人同时维护同一条保存逻辑。
-- 开发阶段示例 Controller 标有 `@Profile("local")`。在原路径上接入真实服务并补齐权限测试后，再移除该限制，避免同一路径注册两次。B 的 [CurrentUser](../src/main/java/cn/spm/learning/accounts/CurrentUser.java) 是当前身份入口，正式实现从服务端会话读取。样例学生只存在于 local。
+- 开发阶段示例 Controller 标有 `@Profile("local")`。在原路径上接入真实服务并补齐权限测试后，再移除该限制，避免同一路径注册两次。B 的 [CurrentUser](../src/main/java/cn/spm/learning/accounts/CurrentUser.java) 是当前身份入口，从服务端会话读取登录用户，未登录返回 401。管理员操作使用 `requireAdmin()`，写操作还需 `requireCsrf(token)`。
 - 负责自己模块的代码和测试。共用接口变更先同步 [接口约定](api.md) 和调用方测试。合并请求写明对应 WBS 编号、验证步骤、实测结果和仍在等待的依赖。示例数据能显示只代表可开始接入。
 
 ## 数据库与环境
@@ -31,7 +31,7 @@
 | 环境 | 数据和用途 |
 | --- | --- |
 | local，默认 | 仅本机 127.0.0.1，H2 的 MySQL 模式，启动时自动建表并插入样例。重启恢复，文件只有元数据，账号没有密码 |
-| mysql，联调 | 使用独立空库，启动时 Flyway 自动建表，不加载示例账号、本地页面或本地只读接口。当前框架切换到此模式后访问根路径返回 404，正式页面由 C 接入 |
+| mysql，联调 | 独立数据库，Flyway 自动建表，根路径进入课程目录。仅装载真实会话，不装载本地联调页及样例。C 接入首页时可替换根路径跳转 |
 
 由 A 在 MySQL 创建独立的 UTF-8 数据库，例如 `CREATE DATABASE spm CHARACTER SET utf8mb4;`。在本机运行配置里填写以下环境变量，不把真实凭据放进代码、截图或群聊。
 
@@ -40,8 +40,10 @@
 | SPRING_PROFILES_ACTIVE | mysql |
 | SPM_DB_HOST、SPM_DB_PORT、SPM_DB_NAME | 默认 127.0.0.1、3306、spm |
 | SPM_DB_USER、SPM_DB_PASSWORD | 必填，使用专用数据库账号 |
+| SPM_ADMIN_PASSWORD | 空库第一次运行时必填。已有管理员时不会重设密码 |
+| SPM_STORAGE_ROOT、SPM_HTTPS | 上传文件的持久目录和安全 Cookie 设置，详见[部署说明](deployment.md) |
 
-只选一个环境。联调库禁止清库重建，迁移出错先核对 Flyway 历史。测试时只接自己的数据库。切换到 MySQL 后核对 `flyway_schema_history`，首次执行应有成功的版本 1，`users` 为空。
+只选一个环境。联调库禁止清库重建，迁移出错先核对 Flyway 历史。测试时只接自己的数据库。切换到 MySQL 后核对 `flyway_schema_history`，所有版本应成功，首次启动仅有预置管理员。
 
 ## 共同维护的数据规则
 

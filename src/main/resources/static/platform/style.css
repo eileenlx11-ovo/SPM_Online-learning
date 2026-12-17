@@ -1,0 +1,114 @@
+:root {
+  color-scheme: light dark;
+  --paper:#f5f8f7; --surface:#fff; --ink:#163440; --muted:#526770; --line:#d4e1df;
+  --accent:#106b62; --wash:#e1f1ec; --alert:#ad3a28;
+  font:16px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink)
+}
+@media (prefers-color-scheme:dark) {
+  :root { --paper:#0e191e; --surface:#16272f; --ink:#ebf4f5; --muted:#abc2ca; --line:#39545e;
+    --accent:#8ce4cc; --wash:#1e433f; --alert:#ffae99 }
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body,h1,h2,h3,p,ul,ol { margin:0 }
+h1,h2,h3,p,li,td,a,button { overflow-wrap:anywhere }
+.wrap { width:min(1120px,92%); margin:auto }
+header { background:var(--surface); border-bottom:1px solid var(--line) }
+.bar,.brand,nav,.session,.row,.heading { display:flex; align-items:center; gap:12px }
+.bar { min-height:76px; gap:clamp(20px,6vw,96px) }
+.brand { gap:9px; font-weight:600; color:var(--ink); text-decoration:none; white-space:nowrap }
+.brand b { font-size:22px }
+.session { margin-left:auto; font-size:14px }
+a { color:var(--accent); text-underline-offset:4px }
+nav { align-self:stretch; gap:28px }
+button,input,select,textarea { color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:7px; font:inherit; font-size:15px; padding:9px 14px }
+button { cursor:pointer; font-weight:600; line-height:1.45 }
+button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); background:var(--wash) }
+button:disabled { opacity:.45; cursor:default }
+button.primary { background:#136e64; color:white; border-color:transparent }
+button.primary:hover:not(:disabled) { background:#0b554e; color:white }
+nav button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; padding:4px 2px 1px }
+nav button[aria-pressed=true] { border-color:var(--accent); color:var(--accent) }
+:focus-visible { outline:3px solid #db8c20; outline-offset:3px }
+.heading { justify-content:space-between; margin:36px 0 24px }
+h1 { font-size:clamp(26px,3vw,34px) }
+#catalog { display:grid; grid-template-columns:minmax(220px,26%) minmax(0,1fr); gap:36px; align-items:start; margin-bottom:56px }
+#list { display:grid; gap:6px }
+#list button { text-align:left; background:none; border:0; padding:15px 18px; font-size:17px; display:block; width:100% }
+#list button span { display:block; font-size:13px; font-weight:500; margin-bottom:5px; color:var(--muted) }
+#list button[aria-pressed=true] { color:var(--accent); background:var(--wash); box-shadow:inset 4px 0 var(--accent) }
+#picker { display:none }
+article,#history { background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden }
+.cover { display:flex; align-items:center; position:relative; background:var(--wash); min-height:166px; padding:32px 38px }
+.cover svg { position:absolute; width:39%; right:0; bottom:6%; color:var(--accent); opacity:.75 }
+.cover div { max-width:64%; z-index:1 }
+#code { font-size:14px; color:var(--accent); font-weight:600 }
+.cover h2 { font-size:clamp(25px,3vw,36px); line-height:1.4; margin-top:8px; font-family:"Songti SC",SimSun,serif }
+.body,#history { padding:28px 38px 32px }
+.row { flex-wrap:wrap; gap:10px }
+#manage { border-bottom:1px solid var(--line); padding-bottom:22px; margin-bottom:22px }
+.danger,#error,.fail { color:var(--alert) }
+#archive { margin-left:auto }
+h3 { font-size:18px; margin-bottom:10px }
+.body h3:not(:first-of-type),#syllabus { margin-top:24px }
+#description { white-space:pre-wrap; line-height:1.9; max-width:68ch }
+#team,ol { list-style:none; padding:0 }
+li { padding:9px 0; display:flex; gap:24px }
+li+li { border-top:1px solid var(--line) }
+li span,.pages,#empty { color:var(--muted) }
+li span { min-width:66px; font-size:15px }
+#empty { padding:30px 0; grid-column:1/-1; text-align:center }
+dialog { width:min(500px,94%); padding:0; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:14px }
+dialog::backdrop { background:rgba(7,26,34,.48) }
+#form { padding:24px 28px }
+#fields { display:grid; gap:16px; margin-top:20px }
+label,legend,summary { font-weight:600; font-size:14px }
+input,textarea,select { display:block; margin-top:5px; width:100%; padding:8px 10px; font-weight:400 }
+textarea { resize:vertical }
+fieldset { min-width:0; margin:0; border:1px solid var(--line); border-radius:8px; padding:12px }
+summary { cursor:pointer }
+#teachers,#students { font-size:14px; max-height:180px; overflow:auto; overflow-wrap:anywhere }
+#teachers label,#students label { display:flex; align-items:center; gap:10px; padding:6px 0; font-weight:400 }
+input[type=checkbox] { width:17px; height:17px; margin:0; accent-color:var(--accent); flex-shrink:0 }
+.buttons { justify-content:flex-end; margin-top:22px }
+#error:not(:empty),#notice:not(:empty) { margin-top:16px; font-size:15px }
+#notice:not(:empty) { background:var(--wash); padding:12px 18px; border-radius:8px }
+#history { margin-bottom:40px }
+#filter { align-items:end; gap:16px }
+#filter input { max-width:140px }
+table { width:100%; border-collapse:collapse; text-align:left; font-size:14px; margin:24px 0 }
+td,th { border-bottom:1px solid var(--line); padding:13px 8px }
+th { background:var(--paper); font-weight:600 }
+.pages { justify-content:end; font-size:14px }
+.pages span { margin-right:auto }
+.ok { color:var(--accent) }
+@media(max-width:760px) {
+  .bar { flex-wrap:wrap; gap:12px; padding-top:12px }
+  .session { max-width:50% }
+  .session button { flex-shrink:0 }
+  .brand { gap:5px; font-size:14px }
+  .brand svg { width:29px }
+  nav { order:3; width:100%; gap:24px }
+  nav button { padding:8px 0 }
+  .heading { margin:22px 0 12px }
+  #catalog { grid-template-columns:1fr; gap:16px }
+  #list { display:none }
+  #picker { display:block; margin:0 }
+  aside { min-width:0 }
+  .body,#history,#form { padding:18px }
+  .cover { min-height:124px; padding:20px }
+  .cover div { max-width:76% }
+  .cover svg { width:29% }
+  button { padding:9px; font-size:14px }
+  #manage { gap:6px }
+  #archive { margin-left:0 }
+  #filter { display:grid; grid-template-columns:1fr 1fr }
+  #filter input { max-width:100% }
+  thead { display:none }
+  tr { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--line); padding:12px 0 }
+  td { border:0; padding:4px 0 }
+  td:first-child { grid-column:1/-1; color:var(--muted) }
+  td:last-child { grid-column:2; grid-row:2; text-align:right }
+  .pages span { width:100% }
+}
