@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课程目录 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/platform/style.css">
+  <script type="module" src="/platform/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="/platform/index.html">
+      <svg viewBox="0 0 40 38" width="36" height="36" aria-hidden="true">
+        <path fill="#196f67" d="M1 7l16 6v22L1 28zM39 7l-16 6v22l16-7z"/>
+        <path fill="#e99741" d="M5 4l15-4 15 4-15 6z"/>
+      </svg><b>SPM</b> 在线学习
+    </a>
+    <nav aria-label="主菜单">
+      <button id="courses" aria-pressed="true">课程目录</button>
+      <button id="archives" hidden>已归档</button>
+      <button id="logs" hidden>操作日志</button>
+    </nav>
+    <div class="session"><a id="account" href="/accounts/index.html" hidden></a><button id="auth">登录</button></div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="notice" role="status"></div>
+  <div class="heading"><h1 id="title">课程目录</h1><button id="create" class="primary" hidden>新建课程</button></div>
+  <section id="catalog" aria-label="课程目录">
+    <aside>
+      <div id="list" aria-label="选择课程"></div>
+      <select id="picker" aria-label="选择课程"></select>
+    </aside>
+    <article id="detail" hidden>
+      <div class="cover">
+        <svg viewBox="0 0 330 155" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M14 104H60Q74 104 74 90V48Q74 34 88 34H154Q168 34 168 48V92Q168 106 182 106H295"/>
+            <path d="M14 104H105Q119 104 119 118V126Q119 140 133 140H200Q214 140 214 126V71Q214 57 228 57H272Q286 57 286 43V0" stroke-dasharray="5 6"/>
+            <path d="M205 97l9 9-9 9M99 25l9 9-9 9"/>
+          </g>
+          <g fill="var(--paper)" stroke="currentColor" stroke-width="3">
+            <circle cx="22" cy="104" r="9"/><circle cx="74" cy="34" r="9"/>
+            <circle cx="168" cy="106" r="9"/><circle cx="214" cy="57" r="9"/>
+            <circle cx="119" cy="140" r="9"/><circle cx="286" cy="106" r="9"/>
+          </g>
+          <path fill="#e79b3a" d="M168 17l17 17-17 17-17-17z"/>
+        </svg>
+        <div><span id="code"></span><h2 id="course-title"></h2></div>
+      </div>
+      <div class="body">
+        <div id="manage" class="row" hidden>
+          <button id="edit">编辑课程</button>
+          <button id="add-chapter">添加章节</button>
+          <button id="archive" class="danger">归档课程</button>
+        </div>
+        <h3>课程简介</h3><p id="description"></p>
+        <h3>教学团队</h3><ul id="team"></ul>
+        <section id="syllabus"><h3>课程章节</h3><ol id="chapters"></ol></section>
+      </div>
+    </article>
+    <p id="empty" hidden></p>
+  </section>
+  <section id="history" hidden>
+    <form id="filter" class="row">
+      <label>操作<select name="action"><option value="">全部操作</option></select></label>
+      <label>对象<select name="targetType"><option value="">全部对象</option></select></label>
+      <label>对象编号<input name="targetId" type="number" min="1" placeholder="全部编号"></label>
+      <label>结果<select name="success"><option value="">全部结果</option><option value="true">成功</option><option value="false">失败</option></select></label>
+      <button class="primary">查询</button>
+    </form>
+    <table>
+      <thead><tr><th>操作时间（本地）</th><th>操作人</th><th>操作</th><th>对象</th><th>结果</th></tr></thead>
+      <tbody id="events"></tbody>
+    </table>
+    <div class="row pages"><span id="total"></span><button id="prev">上一页</button><button id="next">下一页</button></div>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="modal-title">
+  <form id="form">
+    <h2 id="modal-title"></h2>
+    <div id="fields"></div>
+    <p role="alert" id="error"></p>
+    <div class="row buttons"><button type="button" id="cancel">取消</button><button id="save" class="primary">保存</button></div>
+  </form>
+</dialog>
+<template id="login-fields">
+  <label>登录名<input name="loginName" autocomplete="username" required maxlength="80"></label>
+  <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+  <a href="/accounts/index.html">注册与账号管理</a>
+</template>
+<template id="course-fields">
+  <label>课程名称<input name="title" maxlength="160" required></label>
+  <label>课程简介<textarea name="description" rows="3" maxlength="10000" required></textarea></label>
+  <fieldset><legend>教学团队</legend><div id="teachers"></div></fieldset>
+  <details><summary>选课学生</summary><div id="students"></div></details>
+  <label id="outline">章节（选填，每行一章）<textarea name="chapters" rows="2"></textarea></label>
+</template>
+<template id="chapter-fields"><label>章节名称<input name="title" required maxlength="160"></label></template>
+</body>
+</html>

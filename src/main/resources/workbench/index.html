@@ -19,7 +19,13 @@
   </div></header>
   <main class="wrap">
     <h1>本地接口联调</h1>
-    <p class="intro">选择岗位，查看本地只读示例。当前模拟学生甲，重启后恢复样例。业务完成情况请对照验收清单。</p>
+    <p class="intro">选择岗位查看接口。个人数据需先登录，重启后恢复样例。</p>
+    <div class="source">
+      <a href="/platform/index.html">进入课程目录</a>
+      <a href="/accounts/index.html">账号与个人中心</a>
+      <button id="init" type="button">初始化本地管理员</button>
+    </div>
+    <p id="init-result" role="status"></p>
     <div class="layout">
       <div id="modules" role="group" aria-label="选择模块"></div>
       <section aria-labelledby="title">

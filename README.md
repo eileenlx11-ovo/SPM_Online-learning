@@ -13,12 +13,16 @@
 3. 打开 [本地联调页](http://127.0.0.1:8080/)，选择自己的岗位。如果 8080 被占用，启动前设置环境变量 `SERVER_PORT` 并打开对应端口。
 4. 从最新的 `main` 建个人分支，例如 `feat/e-assignments`。每人只改自己的模块。提交前在 Windows 运行 `.\mvnw.cmd verify`，macOS 或 Linux 运行 `./mvnw verify`，再提交合并请求，交给搭档复测。
 
-**当前是可运行的开发框架。** 下表每行已有一个本地只读示例，均从数据库查询。默认身份是学生甲，重启后恢复样例。登录、写入、文件传输和线上部署仍由各组员按下方清单完成。请勿把本地样例环境对外开放。
+**本机试用**　从联调页点「进入课程目录」即可查看课程。首次管理时，在联调页点「初始化本地管理员」，保存仅显示一次的临时密码，用返回的登录名和密码登录。可新建课程、分配教师和学生、添加章节、归档及查询日志。点右上角账号名可审核申请或重置密码。
+
+访客没有学生身份。需要查看样例成绩时，管理员在「账号与个人中心」重置学生甲（编号 101）的密码，退出后用 `demo-a` 和新密码登录。默认本机数据重启后还原。下表为各模块的读取入口，其他岗位的写入能力以各自合并请求为准。
+
+**持久化运行**　见 [MySQL 部署、备份及恢复](docs/deployment.md)。MySQL 根路径进入课程目录，不载入联调页、样例账号或本地初始化接口。
 
 | 负责人 | Java 模块 | 页面模块 | 本地 GET 示例，统一加 `/api/v1` |
 | --- | --- | --- | --- |
-| A · 课程管理与部署 | [platform](src/main/java/cn/spm/learning/platform) | [页面入口](src/main/resources/static/platform/index.js) | `/courses/1001` |
-| B · 账号与个人中心 | [accounts](src/main/java/cn/spm/learning/accounts) | [页面入口](src/main/resources/static/accounts/index.js) | `/me` |
+| A · 课程管理与部署 | [platform](src/main/java/cn/spm/learning/platform) | [页面入口](src/main/resources/static/platform/index.html) | `/courses/1001` |
+| B · 账号与个人中心 | [accounts](src/main/java/cn/spm/learning/accounts) | [页面入口](src/main/resources/static/accounts/index.html) | `/me` |
 | C · 首页与公告 | [announcements](src/main/java/cn/spm/learning/announcements) | [页面入口](src/main/resources/static/announcements/index.js) | `/courses/1001/announcements` |
 | D · 课件与学习进度 | [materials](src/main/java/cn/spm/learning/materials) | [页面入口](src/main/resources/static/materials/index.js) | `/chapters/1101/materials` |
 | E · 作业与批改 | [assignments](src/main/java/cn/spm/learning/assignments) | [页面入口](src/main/resources/static/assignments/index.js) | `/assignments/2001` |
