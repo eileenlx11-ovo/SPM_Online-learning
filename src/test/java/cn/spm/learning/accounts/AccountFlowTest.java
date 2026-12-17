@@ -183,7 +183,9 @@ class AccountFlowTest {
         approve("stu-avatar", "STUDENT");
         Actor student = login("stu-avatar", "StudentPass123");
 
-        byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 1, 2, 3};
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        byte[] png = bytes.toByteArray();
         MvcResult uploaded = http.perform(multipart("/api/v1/me/avatar")
                         .file(new MockMultipartFile("file", "me.png", "image/png", png))
                         .session(student.session()).header("X-CSRF-Token", student.csrf()))

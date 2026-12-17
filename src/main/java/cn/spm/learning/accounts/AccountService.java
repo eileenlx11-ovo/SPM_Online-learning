@@ -1,6 +1,10 @@
 package cn.spm.learning.accounts;
 
-import org.springframework.context.annotation.Profile;
+import cn.spm.learning.platform.AuditLog;
+import cn.spm.learning.platform.AuditLog.Action;
+import cn.spm.learning.platform.AuditLog.Target;
+import org.springframework.transaction.annotation.Transactional;
+import javax.imageio.ImageIO;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -16,13 +20,13 @@ import static cn.spm.learning.accounts.AccountDtos.*;
 
 /** 注册、审核、登录、会话和密码的业务规则集中在这里。 */
 @Service
-@Profile("local")
 class AccountService {
     private static final Set<String> APPLICABLE_ROLES = Set.of("STUDENT", "TEACHER");
-    private static final Set<String> ASSIGNABLE_STATUSES = Set.of("ACTIVE", "DISABLED", "REJECTED");
+    private static final Set<String> ASSIGNABLE_STATUSES = Set.of("ACTIVE", "DISABLED");
     private static final int MIN_PASSWORD_LENGTH = 8;
 
     private final AccountRepository repository;
+    private final AuditLog audit;
     private final PasswordHasher hasher;
     private final SessionAuth auth;
     private final CurrentUser currentUser;
@@ -30,7 +34,8 @@ class AccountService {
     private final SecureRandom random = new SecureRandom();
 
     AccountService(AccountRepository repository, PasswordHasher hasher, SessionAuth auth,
-                   CurrentUser currentUser, AvatarStorage avatars) {
+                   CurrentUser currentUser, AvatarStorage avatars, AuditLog audit) {
+        this.audit = audit;
         this.repository = repository;
         this.hasher = hasher;
         this.auth = auth;
@@ -42,6 +47,7 @@ class AccountService {
         return activeAccount(currentUser.requireId());
     }
 
+    @Transactional
     RegisterResult register(RegisterRequest request) {
         String role = normalizeRole(request.role());
         if (!APPLICABLE_ROLES.contains(role)) {
@@ -57,7 +63,7 @@ class AccountService {
             throw AccountException.conflict("登录名已存在");
         }
         long id = repository.insert(loginName, displayName, role, "PENDING", hasher.hash(password));
-        audit(id, "REGISTER", "USER", id, true);
+        audit.record(id, Action.REGISTER, Target.USER, id, true);
         return new RegisterResult(repository.findById(id).orElseThrow(), role);
     }
 
@@ -66,17 +72,17 @@ class AccountService {
         String password = request.password() == null ? "" : request.password();
         AccountRepository.StoredCredential credential = repository.findCredentialByLoginName(loginName)
                 .orElseThrow(() -> {
-                    audit(null, "LOGIN", "USER", null, false);
+                    audit.record(null, Action.LOGIN, Target.USER, null, false);
                     return AccountException.unauthenticated();
                 });
-        if (!hasher.matches(password, credential.passwordHash())) {
-            audit(credential.id(), "LOGIN", "USER", credential.id(), false);
+        if (!hasher.matches(password, credential.passwordHash()) || !"ACTIVE".equals(credential.status())) {
+            audit.record(credential.id(), Action.LOGIN, Target.USER, credential.id(), false);
             throw AccountException.unauthenticated();
         }
         AccountView account = activeAccount(credential.id());
         String token = newToken();
-        auth.signIn(account.id(), token);
-        audit(account.id(), "LOGIN", "USER", account.id(), true);
+        audit.record(account.id(), Action.LOGIN, Target.USER, account.id(), true);
+        auth.signIn(account.id(), credential.sessionVersion(), token);
         return new LoginResponse(account, token);
     }
 
@@ -84,6 +90,7 @@ class AccountService {
         auth.signOut();
     }
 
+    @Transactional
     AccountView changePassword(long userId, PasswordRequest request) {
         AccountView account = activeAccount(userId);
         String oldPassword = request.oldPassword() == null ? "" : request.oldPassword();
@@ -94,6 +101,7 @@ class AccountService {
             throw AccountException.invalid("原密码不正确");
         }
         repository.updatePassword(userId, hasher.hash(newPassword));
+        audit.record(userId, Action.CHANGE_PASSWORD, Target.USER, userId, true);
         return repository.findById(userId).orElseThrow();
     }
 
@@ -114,8 +122,8 @@ class AccountService {
         }
         String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
         byte[] bytes = file.getBytes();
-        if (!isImage(contentType, bytes)) {
-            throw AccountException.invalid("头像必须是 JPG、PNG、GIF、BMP 或 WebP 图片");
+        if (bytes.length > 5 * 1024 * 1024 || !isImage(contentType, bytes)) {
+            throw AccountException.invalid("请选择 5 MB 以内的 JPG、PNG、GIF 或 BMP 图片");
         }
         String originalName = file.getOriginalFilename() == null ? "avatar" : file.getOriginalFilename();
         String storageKey = "accounts/avatars/" + UUID.randomUUID();
@@ -140,6 +148,7 @@ class AccountService {
         return repository.listAll();
     }
 
+    @Transactional
     AccountView review(long userId, ReviewRequest request) {
         requireAdmin();
         AccountView target = repository.findById(userId)
@@ -147,27 +156,32 @@ class AccountService {
         if (!APPLICABLE_ROLES.contains(target.role())) {
             throw AccountException.invalid("不能审核管理员账号");
         }
+        if (!"PENDING".equals(target.status())) throw AccountException.conflict("此账号已审核");
         repository.updateStatus(userId, request.approved() ? "ACTIVE" : "REJECTED");
-        audit(currentUser.requireId(), request.approved() ? "APPROVE" : "REJECT", "USER", userId, true);
+        audit.record(currentUser.requireId(), request.approved() ? Action.APPROVE : Action.REJECT, Target.USER, userId, true);
         return repository.findById(userId).orElseThrow();
     }
 
+    @Transactional
     AccountView changeStatus(long userId, StatusRequest request) {
         requireAdmin();
         String status = request.status() == null ? "" : request.status().trim().toUpperCase(Locale.ROOT);
         if (!ASSIGNABLE_STATUSES.contains(status)) {
-            throw AccountException.invalid("账号状态只能是 ACTIVE、DISABLED 或 REJECTED");
+            throw AccountException.invalid("仅允许启用或停用账号");
         }
         AccountView target = repository.findById(userId)
                 .orElseThrow(() -> new AccountException(404, "NOT_FOUND", "找不到该账号"));
         if (userId == currentUser.requireId() && "DISABLED".equals(status)) {
             throw AccountException.invalid("不能禁用当前登录的账号");
         }
+        if (!ASSIGNABLE_STATUSES.contains(target.status())) throw AccountException.conflict("请先完成账号审核");
+        if (status.equals(target.status())) return target;
         repository.updateStatus(userId, status);
-        audit(currentUser.requireId(), "SET_STATUS", "USER", userId, true);
+        audit.record(currentUser.requireId(), Action.SET_STATUS, Target.USER, userId, true);
         return repository.findById(userId).orElseThrow();
     }
 
+    @Transactional
     ResetResponse resetPassword(long userId, ResetRequest request) {
         requireAdmin();
         AccountView target = repository.findById(userId)
@@ -178,10 +192,11 @@ class AccountService {
         String password = request.newPassword() == null || request.newPassword().isBlank()
                 ? newPassword() : requirePassword(request.newPassword());
         repository.updatePassword(userId, hasher.hash(password));
-        audit(currentUser.requireId(), "RESET_PASSWORD", "USER", userId, true);
+        audit.record(currentUser.requireId(), Action.RESET_PASSWORD, Target.USER, userId, true);
         return new ResetResponse(userId, password);
     }
 
+    @Transactional
     InitResponse initialize(InitRequest request) {
         String loginName = request.adminLoginName() == null || request.adminLoginName().isBlank()
                 ? "admin" : request.adminLoginName().trim();
@@ -216,15 +231,8 @@ class AccountService {
         return account;
     }
 
-    private void audit(Long actorId, String action, String targetType, Long targetId, boolean success) {
-        repository.writeAudit(actorId, action, targetType, targetId, success);
-    }
-
     private void requireAdmin() {
-        AccountView account = activeAccount(currentUser.requireId());
-        if (!"ADMIN".equals(account.role())) {
-            throw AccountException.forbidden("需要管理员权限");
-        }
+        currentUser.requireAdmin();
     }
 
     private static String normalizeRole(String role) {
@@ -256,33 +264,23 @@ class AccountService {
     }
 
     private static boolean isImage(String contentType, byte[] bytes) {
-        if (!contentType.startsWith("image/")) {
+        try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) return false;
+            var reader = readers.next();
+            try {
+                reader.setInput(input);
+                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
+                if (!Set.of("jpeg", "png", "gif", "bmp").contains(format) || !contentType.equals("image/" + format)) {
+                    return false;
+                }
+                return (long) reader.getWidth(0) * reader.getHeight(0) <= 16_000_000 && reader.read(0) != null;
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | IllegalArgumentException ex) {
             return false;
         }
-        if (bytes.length >= 8 && startsWith(bytes, new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'})) {
-            return true;
-        }
-        if (bytes.length >= 3 && startsWith(bytes, new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF})) {
-            return true;
-        }
-        if (bytes.length >= 6 && (startsWith(bytes, "GIF87a".getBytes())
-                || startsWith(bytes, "GIF89a".getBytes()))) {
-            return true;
-        }
-        if (bytes.length >= 2 && startsWith(bytes, "BM".getBytes())) {
-            return true;
-        }
-        return bytes.length >= 12 && startsWith(bytes, "RIFF".getBytes())
-                && new String(bytes, 8, 4, java.nio.charset.StandardCharsets.ISO_8859_1).equals("WEBP");
-    }
-
-    private static boolean startsWith(byte[] actual, byte[] prefix) {
-        for (int i = 0; i < prefix.length; i++) {
-            if (actual[i] != prefix[i]) {
-                return false;
-            }
-        }
-        return true;
     }
 
     record RegisterResult(AccountView account, String role) {

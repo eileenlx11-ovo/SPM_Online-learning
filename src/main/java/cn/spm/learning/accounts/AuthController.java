@@ -4,18 +4,21 @@ import cn.spm.learning.common.ApiResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import static cn.spm.learning.accounts.AccountDtos.*;
 
-@Profile("local")
 @RestController
 class AuthController {
     private final AccountService service;
+    private final SessionAuth auth;
 
-    AuthController(AccountService service) {
+    AuthController(AccountService service, SessionAuth auth) {
+        this.auth = auth;
         this.service = service;
     }
 
@@ -32,12 +35,29 @@ class AuthController {
     }
 
     @PostMapping("/api/v1/auth/logout")
-    ApiResponse<MessageResponse> logout() {
+    ApiResponse<MessageResponse> logout(@RequestHeader(value = "X-CSRF-Token", required = false) String token) {
+        auth.requireCsrf(token);
         service.logout();
         return ApiResponse.ok(new MessageResponse("已退出登录"));
     }
 
-    /** 幂等的预置管理员初始化，重复调用不会新增管理员。 */
+    @GetMapping("/api/v1/auth/session")
+    ResponseEntity<ApiResponse<LoginResponse>> session() {
+        LoginResponse info = auth.currentUserId().isEmpty() ? null : new LoginResponse(service.me(), auth.currentCsrf());
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(ApiResponse.ok(info));
+    }
+}
+
+@RestController
+@Profile("local")
+class LocalAdminController {
+    private final AccountService service;
+
+    LocalAdminController(AccountService service) {
+        this.service = service;
+    }
+
+    /** 只在本机开发环境允许初始化样例账号。 */
     @PostMapping("/api/v1/auth/init-admin")
     ApiResponse<InitResponse> initialize(@RequestBody(required = false) InitRequest request) {
         return ApiResponse.ok(service.initialize(request == null ? new InitRequest(null, null) : request));

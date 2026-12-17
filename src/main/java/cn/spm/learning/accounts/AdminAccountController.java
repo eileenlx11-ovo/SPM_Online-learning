@@ -1,7 +1,6 @@
 package cn.spm.learning.accounts;
 
 import cn.spm.learning.common.ApiResponse;
-import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import static cn.spm.learning.accounts.AccountDtos.*;
 
 /** 管理员：审核申请、查看状态、启停账号与重置密码。所有入口校验管理员会话与 CSRF。 */
-@Profile("local")
 @RestController
 class AdminAccountController {
     private final AccountService service;

@@ -23,9 +23,13 @@ function report(id, result) {
 }
 
 async function refreshMe() {
-  const result = await call("/me");
-  show("me-view", result.body.code === "OK" ? result.body.data : result.body);
-  if (result.body.code === "OK" && result.body.data.avatarFileId) {
+  const result = await call("/auth/session");
+  const account = result.body.data?.account;
+  csrf = result.body.data?.csrfToken || "";
+  $("administration").hidden = account?.role !== "ADMIN";
+  if ($("administration").hidden) show("admin-out", "");
+  show("me-view", account || "请先登录");
+  if (account?.avatarFileId) {
     const image = await fetch("/api/v1/me/avatar", { credentials: "same-origin" });
     if (image.ok) {
       $("avatar-view").src = URL.createObjectURL(await image.blob());
@@ -48,12 +52,13 @@ const actions = {
     }));
   },
   async login() {
-    const result = report("auth-out", await call("/auth/login", {
+    const result = await call("/auth/login", {
       method: "POST",
       json: { loginName: $("login-name").value.trim(), password: $("login-pass").value }
-    }));
+    });
+    $("login-pass").value = "";
+    show("auth-out", result.body.code === "OK" ? "登录成功" : "登录失败，请检查账号、密码和审核状态。");
     if (result.body.code === "OK") {
-      csrf = result.body.data.csrfToken;
       await refreshMe();
     }
   },
@@ -61,11 +66,6 @@ const actions = {
     report("auth-out", await call("/auth/logout", { method: "POST" }));
     csrf = "";
     await refreshMe();
-  },
-  async "init-admin"() {
-    report("auth-out", await call("/auth/init-admin", {
-      method: "POST", json: { adminLoginName: "admin" }
-    }));
   },
   async profile() {
     report("me-out", await call("/me/profile", {
@@ -78,6 +78,8 @@ const actions = {
       method: "PATCH",
       json: { oldPassword: $("pwd-old").value, newPassword: $("pwd-new").value }
     }));
+    $("pwd-old").value = $("pwd-new").value = "";
+    await refreshMe();
   },
   async avatar() {
     const file = $("avatar-file").files[0];

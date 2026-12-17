@@ -1,7 +1,6 @@
 package cn.spm.learning.accounts;
 
 import cn.spm.learning.common.ApiResponse;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +18,6 @@ import java.io.IOException;
 import static cn.spm.learning.accounts.AccountDtos.*;
 
 /** 个人中心：本人身份、密码、资料和头像。当前身份从会话取得，不接收前端传入的编号。 */
-@Profile("local")
 @RestController
 class AccountController {
     private final AccountService service;
