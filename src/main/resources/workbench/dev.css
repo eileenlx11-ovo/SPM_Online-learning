@@ -47,6 +47,9 @@ h2 { font-size:22px; margin-bottom:4px }
 pre { padding:17px 18px; white-space:pre-wrap; overflow-wrap:anywhere; min-height:242px }
 code { font:inherit }
 .source { gap:18px; margin-top:18px; font-size:14px; color:var(--muted) }
+#init { font-size:14px; color:var(--accent); text-decoration:underline; text-underline-offset:4px }
+.source { flex-wrap:wrap }
+#init-result { overflow-wrap:anywhere; margin-top:12px; font-size:14px }
 @media(max-width:800px) {
   .bar { flex-wrap:wrap; gap:12px }
   nav { gap:17px }

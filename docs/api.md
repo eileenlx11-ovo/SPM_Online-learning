@@ -1,12 +1,12 @@
 # 接口约定 v1
 
-统一前缀 `/api/v1`，正文为 UTF-8 JSON。路径中的花括号替换为数字编号。下方「已接入」可以立即运行，其余为各模块待实现的共同约定。
+统一前缀 `/api/v1`，正文为 UTF-8 JSON。路径中的花括号替换为数字编号。本机读取接口、已接入的业务接口和待实现接口分节列出。
 
-## 已接入的本机只读接口
+## 本机可读取的接口
 
 | 负责 | GET 路径 | data 返回字段 |
 | --- | --- | --- |
-| A | /courses/{courseId} | id、title、description、status |
+| A | /courses/{courseId} | id、title、description、status、team |
 | B | /me | id、displayName、role、status |
 | C | /courses/{courseId}/announcements | 数组，每项有 id、title、content、publishedAt |
 | D | /chapters/{chapterId}/materials | 数组，每项有 id、title、fileId、originalName、sizeBytes |
@@ -15,7 +15,7 @@
 | G | /me/attempts/{attemptId} | id、quizId、status、attemptNo |
 | H | /me/grades/{attemptId} | attemptId、quizId、totalScore、publishedAt |
 
-测试数据共用课程 1001、对照课程 1002、章节 1101、作业 2001、测验 3001。用户 1 为管理员、2 为教师、101 和 102 为学生甲乙。默认模拟学生甲，访问 [本人已发布成绩](http://127.0.0.1:8080/api/v1/me/grades/5001) 返回 200。换成乙的 5002 返回 404，不暴露他人数据。
+测试数据共用课程 1001、对照课程 1002、章节 1101、作业 2001、测验 3001。用户 1 为管理员、2 为教师、101 和 102 为学生甲乙。先登录学生甲（见 [本机试用](../README.md#拉下来后先跑起来)），访问 [本人已发布成绩](http://127.0.0.1:8080/api/v1/me/grades/5001) 返回 200。换成乙的 5002 返回 404，不暴露他人数据。
 
 ```json
 {"code":"OK","message":"","data":{"attemptId":5001,"quizId":3001,"totalScore":70.00,"publishedAt":"2026-01-13T10:00:00Z"}}
@@ -31,7 +31,33 @@
 - 非法输入用 400 INVALID_ARGUMENT，未登录用 401 UNAUTHENTICATED，无操作权限用 403 FORBIDDEN，资源不存在或不属于本人用 404 NOT_FOUND，状态冲突用 409 CONFLICT，服务异常用 500 INTERNAL_ERROR。message 给出用户能理解的原因，不包含 SQL、密码或异常栈。
 - ID 是正整数，字段名用小驼峰，角色和状态与数据库枚举一致。时刻为 UTC 的 ISO 8601 字符串，如 `2026-01-13T08:00:00Z`。分数为数字，最多两位小数。列表为空返回 []。分页时使用 page、size，从 1 开始，默认 20 条，上限 100，返回 data.items、data.total、data.page、data.size。
 - 正式登录由 B 管理同源会话，后端从 CurrentUser 取得身份，学生操作不得由请求体指定 studentId。写操作检查会话、课程权限和 CSRF 令牌。访客只读公开课程、公告和帮助。学生只能看自己的作业、答卷和成绩。
-- 文件通过 multipart/form-data 的 file 字段提交，文件上限 30 MB。服务端校验内容、类型、归属和大小，返回 fileId、originalName、sizeBytes、contentType。下载时按业务对象授权，前端不接触真实存储路径。
+- 文件通过 multipart/form-data 的 file 字段提交，通用文件上限 30 MB。服务端校验内容、类型、归属和大小，返回 fileId、originalName、sizeBytes、contentType。下载时按业务对象授权，前端不接触真实存储路径。当前账号页单独通过 `POST /me/avatar` 上传 JPG、PNG、GIF 或 BMP 头像，上限 5 MB、1600 万像素。
+
+## 课程、身份和日志
+
+课程、账号、操作日志和个人已发布成绩支持 local 与 mysql。访客可读开课列表、课程详情和章节。学生名单仅管理员可读。
+
+| 请求 | 数据与权限 |
+| --- | --- |
+| GET /courses | 按编号倒序列出开课中的课程，含 id、title、description、status |
+| GET /courses/{courseId} | 另有 team 数组，每项含 userId、displayName、responsibility。已归档返回 404 |
+| GET /courses/{courseId}/chapters | 按 positionNo 升序返回 id、title、positionNo |
+| POST /courses | 管理员新建，title、description 必填。选填 team、studentIds、chapters。返回 201 及课程详情 |
+| PATCH /courses/{courseId} | 管理员修改。未提供的字段保留，传入的成员列表整体替换。关联了教学记录的教师不可移除。归档只需传 `{"status":"ARCHIVED"}`，已归档课程不可再编辑 |
+| POST /courses/{courseId}/chapters | 管理员按顺序追加章节，传 title，返回 201 及章节编号 |
+| GET /admin/courses?status=ARCHIVED | 仅管理员。按状态返回列表，默认已归档 |
+| GET /admin/courses/{courseId} | 仅管理员。返回 course 和 studentIds |
+| GET /admin/audit-logs | 仅管理员。按写入顺序从新到旧分页。可选 action、targetType、targetId、actorId、success、page、size。记录含 id、actorId、actorName、action、targetType、targetId、success、createdAt |
+
+管理员创建课程的示例请求体如下。成员编号取自 `GET /admin/users`，教师或学生须处于启用状态。章节编号由服务端生成。
+
+```json
+{"title":"项目过程管理","description":"学习范围与成本管理","team":[{"userId":2,"responsibility":"主讲"}],"studentIds":[101,102],"chapters":["范围管理","成本计划"]}
+```
+
+- B 的 `POST /auth/register` 接受 loginName、displayName、password、role（STUDENT 或 TEACHER），返回待审账号。`POST /auth/login` 接受 loginName、password，成功后设置同源会话，返回 account、csrfToken。刷新页面后 `GET /auth/session` 可恢复这两个字段，访客 data 为 null。登录后的写请求（含 `POST /auth/logout`）带 `X-CSRF-Token`。管理员通过 `POST /admin/users/{id}/review` 传 approved 审核，`PATCH /users/{id}/status` 传 ACTIVE 或 DISABLED，`POST /admin/users/{id}/reset-password` 可传 newPassword。改密后重新登录。
+- 内容模块在自己的写入事务中注入 [AuditLog](../src/main/java/cn/spm/learning/platform/AuditLog.java)，例如 `audit.record(currentUser.requireId(), AuditLog.Action.OFFLINE, AuditLog.Target.ANNOUNCEMENT, id, true)`。发布、编辑、删除分别用 PUBLISH、UPDATE、DELETE。服务端从登录会话取操作人，不接受客户端自报日志。登录查无账号时编号为空。
+- E、G 在验证身份和归属后，在同一个写入事务中调用 [SubmissionGuard](../src/main/java/cn/spm/learning/platform/SubmissionGuard.java)。交作业前用 `guard.assignment(assignmentId)`，创建答卷前用 `guard.quiz(quizId)`，暂存、交卷前用 `guard.attempt(attemptId)`。课程已归档时返回 409。已提交的回执和已发布成绩按原有权限读取。归档检查不代替截止时间、次数和归属检查。
 
 ## 待实现的跨模块接口
 
@@ -39,11 +65,6 @@
 
 | 负责人 | 请求 | 输入和结果 |
 | --- | --- | --- |
-| A | GET /courses/{courseId}/chapters | 按顺序返回 id、title、positionNo |
-| A | POST /courses，PATCH /courses/{courseId} | title、description、status，返回课程资料。归档后禁止新增提交 |
-| B | POST /auth/register | loginName、displayName、password、role，申请学生或教师账号，返回 id、status |
-| B | POST /auth/login，POST /auth/logout | 登录提交 loginName、password，返回 /me 同结构并设置会话。退出使会话失效 |
-| B | PATCH /users/{userId}/status | 管理员设置 status，返回 id、status |
 | C | POST /courses/{courseId}/announcements | title、content，返回公告。PATCH 或 DELETE /announcements/{id} 维护原公告 |
 | D | POST /files，GET /files/{fileId} | 上传附 purpose，取值 AVATAR、MATERIAL、ASSIGNMENT、SUBMISSION。下载返回文件流 |
 | D | PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage。保存累计值，重复请求不叠加 |

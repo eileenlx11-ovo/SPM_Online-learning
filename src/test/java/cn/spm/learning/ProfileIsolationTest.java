@@ -39,5 +39,7 @@ class ProfileIsolationTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.csrfToken")
                         .value(admin.csrf()));
         http.perform(get("/dev.js")).andExpect(status().isNotFound());
+        http.perform(get("/platform/index.html")).andExpect(status().isOk());
+        http.perform(get("/")).andExpect(status().is3xxRedirection());
     }
 }
