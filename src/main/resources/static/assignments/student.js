@@ -1,7 +1,7 @@
 // 学生端页面逻辑：作业列表、提交/覆盖提交、我的提交记录与教师评语。
 import {
   api, download, esc, formatTime, formatScore, formatBytes,
-  defaultDevUser, getDevUser, setDevUser, explainError, submissionStatusLabel
+  useIdentityScope, setDevUser, explainError, submissionStatusLabel
 } from "/assignments/api.js";
 
 const byId = (id) => document.getElementById(id);
@@ -11,8 +11,8 @@ const messageEl = byId("globalMessage");
 const courseInput = byId("courseId");
 const identitySelect = byId("devUser");
 
-defaultDevUser("101");
-identitySelect.value = getDevUser();
+// 学生端单独保存身份，默认学生甲（101）；不影响教师端页面的默认教师身份
+identitySelect.value = useIdentityScope("student", "101");
 identitySelect.addEventListener("change", () => {
   setDevUser(identitySelect.value);
   clearMessage();
@@ -226,8 +226,10 @@ listEl.addEventListener("submit", async (event) => {
     const formData = new FormData();
     formData.append("file", file);
     const saved = await api(`/api/v1/assignments/${assignmentId}/submission`, { method: "PUT", body: formData });
-    setMessage(`提交成功：${saved.originalName}（${formatTime(saved.submittedAt)}）。`, "ok");
+    const success = `提交成功：${saved.originalName}（${formatTime(saved.submittedAt)}）。`;
     await load();
+    // load() 会先显示加载结果，这里再覆盖为本次提交的成功提示，避免提示一闪而过
+    setMessage(success, "ok");
   } catch (error) {
     button.disabled = false;
     show(explainError(error), "error");

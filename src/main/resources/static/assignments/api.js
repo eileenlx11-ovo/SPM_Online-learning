@@ -1,7 +1,5 @@
 // 作业与批改模块的公共请求封装：统一加前缀、本地演示身份请求头，并把错误整理成可读提示。
 
-const DEV_USER_KEY = "spm-assignments-dev-user";
-
 export class ApiError extends Error {
   constructor(message, status, code) {
     super(message);
@@ -10,19 +8,28 @@ export class ApiError extends Error {
   }
 }
 
+const DEV_USER_KEY_PREFIX = "spm-assignments-dev-user:";
+let devUserKey = `${DEV_USER_KEY_PREFIX}student`;
+
+/**
+ * 本地演示身份按页面分开保存：学生端用 student，教师端用 teacher。
+ * 同一浏览器先打开学生端再打开教师端时，教师端仍是默认的教师身份，不会沿用学生页的选择；
+ * 两个标签页也可以分别保持不同身份，方便一边当教师、一边当学生。
+ */
+export function useIdentityScope(scope, defaultUser) {
+  devUserKey = `${DEV_USER_KEY_PREFIX}${scope}`;
+  if (localStorage.getItem(devUserKey) === null) {
+    localStorage.setItem(devUserKey, defaultUser);
+  }
+  return localStorage.getItem(devUserKey);
+}
+
 export function getDevUser() {
-  return localStorage.getItem(DEV_USER_KEY) ?? "";
+  return localStorage.getItem(devUserKey) ?? "";
 }
 
 export function setDevUser(value) {
-  localStorage.setItem(DEV_USER_KEY, value);
-}
-
-/** 首次进入页面时给出该页默认身份；用户手动切换后不再覆盖。 */
-export function defaultDevUser(value) {
-  if (localStorage.getItem(DEV_USER_KEY) === null) {
-    localStorage.setItem(DEV_USER_KEY, value);
-  }
+  localStorage.setItem(devUserKey, value);
 }
 
 function withIdentity(headers) {

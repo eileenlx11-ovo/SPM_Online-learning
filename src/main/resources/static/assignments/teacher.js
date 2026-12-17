@@ -1,7 +1,7 @@
 // 教师端页面逻辑：发布作业与截止时间、草稿发布、编辑作业、提交列表、评分评语、批量下载。
 import {
   api, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
-  defaultDevUser, getDevUser, setDevUser, explainError, submissionStatusLabel
+  useIdentityScope, setDevUser, explainError, submissionStatusLabel
 } from "/assignments/api.js";
 
 const byId = (id) => document.getElementById(id);
@@ -25,8 +25,8 @@ const state = {
   grading: null // { submissionId, studentName, maxScore }
 };
 
-defaultDevUser("2");
-identitySelect.value = getDevUser();
+// 教师端单独保存身份，默认教师（2）；先打开过学生端也不会沿用学生的身份
+identitySelect.value = useIdentityScope("teacher", "2");
 identitySelect.addEventListener("change", () => {
   setDevUser(identitySelect.value);
   state.selectedAssignmentId = null;
@@ -115,7 +115,7 @@ function assignmentCard(a) {
       <header class="assignment-head">
         <div>
           <h3>#${a.id} ${esc(a.title)}</h3>
-          <div class="badges">${statusBadge}${dueBadge}<span class="badge">提交 ${a.submissionCount ?? 0} 份</span><span class="badge">已批 ${a.gradedCount ?? 0} 份</span></div>
+          <div class="badges">${statusBadge}${dueBadge}<span class="badge">提交 ${a.submissionCount == null ? "—" : a.submissionCount} 份</span><span class="badge">已批 ${a.gradedCount == null ? "—" : a.gradedCount} 份</span></div>
         </div>
         <div class="deadline">
           <span class="muted">截止时间</span>
@@ -251,7 +251,9 @@ byId("editForm").addEventListener("submit", async (event) => {
   if (maxScore > 99999.99) return setText(messageEl, "满分不能超过 99999.99。", "error");
   if (Math.round(maxScore * 100) !== maxScore * 100) return setText(messageEl, "满分最多保留两位小数。", "error");
 
-  const body = { title, description, dueAt: dueDate.toISOString() };
+  // 截止时间输入框只精确到分钟：没有改动时沿用原值，避免把接口返回的秒截掉、把截止时间悄悄提前
+  const dueUnchanged = assignment && dueAtRaw === toLocalInput(assignment.dueAt);
+  const body = { title, description, dueAt: dueUnchanged ? assignment.dueAt : dueDate.toISOString() };
   if (assignment && Math.abs(Number(assignment.maxScore) - maxScore) > 1e-9) {
     body.maxScore = maxScore;
   }

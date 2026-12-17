@@ -61,6 +61,7 @@ class AssignmentModuleTest {
 
     @Autowired MockMvc mock;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AssignmentGradeReader gradeReader;
 
     // ---------- 1.2.2.1 查看作业 ----------
 
@@ -595,6 +596,71 @@ class AssignmentModuleTest {
         assertThat(entries).hasSize(2);
         assertThat(entries.values()).allSatisfy(bytes ->
                 assertThat(new String(bytes, 0, 8, StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4"));
+    }
+
+    // ---------- 课程归档后的作业边界 ----------
+
+    @Test
+    void archivedCourse_blocksNewAssignmentAndSubmission_butKeepsOldRecordReadable() throws Exception {
+        // 课程 1002 与 1001 共用教师 2、学生甲和乙：先正常发布作业，由甲提交并评分
+        try {
+            Map<String, Object> body = createRequestBody("归档课程作业", "用于验证归档后的提交限制。", future(), "100", null, "PUBLISHED");
+            MvcResult created = mock.perform(as(TEACHER, post("/api/v1/courses/{courseId}/assignments", 1002L))
+                            .contentType(MediaType.APPLICATION_JSON).content(json(body)))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            long assignmentId = readLong(created, "$.data.id");
+            MvcResult submitted = submitRaw(STUDENT_A, assignmentId, "归档前.pdf", "归档前提交的作业".getBytes(StandardCharsets.UTF_8));
+            assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
+            long submissionId = readLong(submitted, "$.data.id");
+            mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"score\":88,\"feedback\":\"归档前评语\"}")))
+                    .andExpect(status().isOk());
+
+            // 归档后：不能发布新作业，乙不能再提交，数据不新增
+            jdbc.update("UPDATE courses SET status = 'ARCHIVED' WHERE id = 1002");
+            mock.perform(as(TEACHER, post("/api/v1/courses/{courseId}/assignments", 1002L)
+                            .contentType(MediaType.APPLICATION_JSON).content(json(body))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CONFLICT"));
+            MvcResult blocked = submitRaw(STUDENT_B, assignmentId, "归档后.pdf", "归档后提交".getBytes(StandardCharsets.UTF_8));
+            assertThat(blocked.getResponse().getStatus()).isEqualTo(409);
+            assertThat(blocked.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("归档");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM submissions WHERE assignment_id = ?", Integer.class, assignmentId))
+                    .isEqualTo(1);
+
+            // 原提交记录、分数、评语与文件仍可查询下载
+            mock.perform(as(STUDENT_A, get("/api/v1/me/submissions?courseId=1002")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].id").value(submissionId))
+                    .andExpect(jsonPath("$.data[0].score").value(88.0))
+                    .andExpect(jsonPath("$.data[0].feedback").value("归档前评语"));
+            mock.perform(as(STUDENT_A, get("/api/v1/submissions/{id}/file", submissionId)))
+                    .andExpect(status().isOk());
+        } finally {
+            jdbc.update("UPDATE courses SET status = 'ACTIVE' WHERE id = 1002");
+        }
+    }
+
+    // ---------- 交给 H 的作业成绩读取接口 ----------
+
+    @Test
+    void gradeReader_returnsSeededAssignmentScoresAndFeedbackForH() {
+        List<AssignmentGradeRecord> records = gradeReader.listByCourse(COURSE);
+        AssignmentGradeRecord a = records.stream().filter(r -> r.submissionId() == 2101L).findFirst().orElseThrow();
+        assertThat(a.assignmentId()).isEqualTo(2001L);
+        assertThat(a.assignmentTitle()).isEqualTo("绘制工作分解结构图");
+        assertThat(a.studentId()).isEqualTo(101L);
+        assertThat(a.score()).isEqualByComparingTo("86");
+        assertThat(a.maxScore()).isEqualByComparingTo("100");
+        assertThat(a.feedback()).isEqualTo("请补充各工作包的验收标准。");
+        assertThat(a.status()).isEqualTo("GRADED");
+
+        AssignmentGradeRecord b = gradeReader.findBySubmissionId(2102L).orElseThrow();
+        assertThat(b.studentId()).isEqualTo(102L);
+        assertThat(b.score()).isEqualByComparingTo("95");
+        assertThat(b.feedback()).isEqualTo("工作包划分完整，责任清楚。");
+        assertThat(gradeReader.findBySubmissionId(999_999L)).isEmpty();
     }
 
     // ---------- 权限与越权总检查 ----------
