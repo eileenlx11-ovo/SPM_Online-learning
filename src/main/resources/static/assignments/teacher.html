@@ -25,15 +25,7 @@
         <h1>作业管理</h1>
         <p class="muted">发布作业与截止时间、查看学生提交、批量下载原件，并为每次提交保存分数与评语。</p>
       </div>
-      <div class="identity">
-        <label for="devUser">本地演示身份（B 的登录合入前使用）</label>
-        <select id="devUser">
-          <option value="2">教师（2）</option>
-          <option value="101">学生甲（101）</option>
-          <option value="102">学生乙（102）</option>
-          <option value="0">访客（未登录）</option>
-        </select>
-      </div>
+      <div class="identity" id="authArea" aria-live="polite"></div>
     </section>
 
     <div class="toolbar card">
@@ -89,6 +81,11 @@
           </label>
           <label class="field">满分（已有学生提交后不能修改）
             <input id="editMaxScore" type="number" min="0.01" max="99999.99" step="0.01" required>
+          </label>
+          <label class="field">作业附件（可选替换）
+            <span id="editAttachmentCurrent" class="hint"></span>
+            <input id="editAttachment" name="attachment" type="file">
+            <span class="hint">不选文件则保留原附件；选择新文件并保存后替换原附件（单个不超过 30 MB）。</span>
           </label>
         </div>
         <div class="actions">

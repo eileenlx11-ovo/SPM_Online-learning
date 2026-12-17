@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -41,28 +42,33 @@ class AssignmentController {
     /** 发布作业或保存草稿（仅本课程教师）。 */
     @PostMapping("/api/v1/courses/{courseId}/assignments")
     ResponseEntity<ApiResponse<AssignmentView>> create(@PathVariable long courseId,
+                                                       @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
                                                        @RequestBody AssignmentService.CreateRequest request) {
-        AssignmentView view = service.create(courseId, request, access.requireActor());
+        AssignmentView view = service.create(courseId, request, access.requireWriteActor(csrf));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(view));
     }
 
     /** 修改作业信息或调整截止时间（仅本课程教师）。 */
     @PatchMapping("/api/v1/assignments/{assignmentId}")
     ApiResponse<AssignmentView> update(@PathVariable long assignmentId,
+                                       @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
                                        @RequestBody AssignmentService.UpdateRequest request) {
-        return ApiResponse.ok(service.update(assignmentId, request, access.requireActor()));
+        return ApiResponse.ok(service.update(assignmentId, request, access.requireWriteActor(csrf)));
     }
 
     /** 把草稿发布为正式作业。 */
     @PostMapping("/api/v1/assignments/{assignmentId}/publish")
-    ApiResponse<AssignmentView> publish(@PathVariable long assignmentId) {
-        return ApiResponse.ok(service.publish(assignmentId, access.requireActor()));
+    ApiResponse<AssignmentView> publish(@PathVariable long assignmentId,
+                                        @RequestHeader(value = "X-CSRF-Token", required = false) String csrf) {
+        return ApiResponse.ok(service.publish(assignmentId, access.requireWriteActor(csrf)));
     }
 
     /** 上传作业附件（multipart/form-data，字段名 file），返回 fileId 供发布作业引用。 */
     @PostMapping(value = "/api/v1/courses/{courseId}/assignments/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    ApiResponse<StoredFileInfo> uploadAttachment(@PathVariable long courseId, @RequestPart("file") MultipartFile file) {
-        return ApiResponse.ok(service.uploadAttachment(courseId, file, access.requireActor()));
+    ApiResponse<StoredFileInfo> uploadAttachment(@PathVariable long courseId,
+                                                 @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
+                                                 @RequestPart("file") MultipartFile file) {
+        return ApiResponse.ok(service.uploadAttachment(courseId, file, access.requireWriteActor(csrf)));
     }
 
     /** 下载作业附件。 */

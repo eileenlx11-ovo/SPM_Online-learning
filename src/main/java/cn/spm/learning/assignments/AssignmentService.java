@@ -1,5 +1,6 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.platform.AuditLog;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,11 +21,13 @@ class AssignmentService {
     private final AssignmentRepository repo;
     private final AssignmentAccess access;
     private final StoredFileGateway files;
+    private final AuditLog audit;
 
-    AssignmentService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files) {
+    AssignmentService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files, AuditLog audit) {
         this.repo = repo;
         this.access = access;
         this.files = files;
+        this.audit = audit;
     }
 
     /** 发布作业的请求体；status 可省略，默认直接发布（PUBLISHED），传 DRAFT 则先存草稿。 */
@@ -78,6 +81,9 @@ class AssignmentService {
 
         long id = repo.insertAssignment(courseId, actor.id(), title, description, attachmentFileId,
                 maxScore, dueAt, status);
+        // 内容操作日志（WBS 1.4.3.5）：直接发布记 PUBLISH，先存草稿记 CREATE
+        audit.record(actor.id(), "DRAFT".equals(status) ? AuditLog.Action.CREATE : AuditLog.Action.PUBLISH,
+                AuditLog.Target.ASSIGNMENT, id, true);
         return toView(requireAssignment(id), actor, true);
     }
 
@@ -103,8 +109,19 @@ class AssignmentService {
 
         repo.updateAssignment(assignmentId, title, description, dueAt, maxScore);
         if (request.attachmentFileId() != null && !request.attachmentFileId().equals(row.attachmentFileId())) {
+            StoredFileMeta oldMeta = row.attachmentFileId() == null
+                    ? null : repo.findFile(row.attachmentFileId()).orElse(null);
             repo.updateAttachment(assignmentId, attachmentFileId);
+            // 被替换的旧附件如果已无任何引用，随事务提交后清理文件内容
+            if (oldMeta != null) {
+                int removed = repo.deleteFileIfUnused(oldMeta.id());
+                if (removed > 0) {
+                    String oldStorageKey = oldMeta.storageKey();
+                    AfterCommit.run(() -> files.deleteContent(oldStorageKey));
+                }
+            }
         }
+        audit.record(actor.id(), AuditLog.Action.UPDATE, AuditLog.Target.ASSIGNMENT, assignmentId, true);
         return toView(requireAssignment(assignmentId), actor, true);
     }
 
@@ -118,6 +135,7 @@ class AssignmentService {
         }
         if ("DRAFT".equals(row.status())) {
             repo.publishAssignment(assignmentId);
+            audit.record(actor.id(), AuditLog.Action.PUBLISH, AuditLog.Target.ASSIGNMENT, assignmentId, true);
         }
         return toView(requireAssignment(assignmentId), actor, true);
     }

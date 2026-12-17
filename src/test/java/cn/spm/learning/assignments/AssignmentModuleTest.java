@@ -1,6 +1,8 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.TestAccounts;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -20,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * E · 作业与批改 模块的接口级测试，覆盖第一周 WBS 的 8 个验收项：
  * 1.2.2.1 查看作业、1.2.2.2 文件提交、1.2.2.3 提交记录、1.2.2.4 查看教师评语、
  * 1.3.3.1 发布作业、1.3.3.2 设置截止时间、1.3.3.3 批量下载提交文件、1.3.3.4 作业评分与评语。
- * 通过请求头 X-Dev-User 切换本地演示身份（2 教师、101 学生甲、102 学生乙、0 访客）。
+ * 使用 B 的正式登录：每个用例前由管理员重置样例账号密码并登录，写请求携带 X-CSRF-Token；
+ * 未登录的请求不带会话，按访客处理。
  */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:assignments_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE",
@@ -62,6 +66,20 @@ class AssignmentModuleTest {
     @Autowired MockMvc mock;
     @Autowired JdbcTemplate jdbc;
     @Autowired AssignmentGradeReader gradeReader;
+
+    /** 用例内可用的登录会话，键为账号编号：2 教师、101 学生甲、102 学生乙，其余在用例中按需创建。 */
+    private final Map<String, TestAccounts> accounts = new HashMap<>();
+
+    @BeforeEach
+    void signInAccounts() throws Exception {
+        accounts.clear();
+        TestAccounts admin = TestAccounts.admin(mock);
+        accounts.put(TEACHER, admin.resetAndLogin(mock, 2L, "demo-teacher"));
+        accounts.put(STUDENT_A, admin.resetAndLogin(mock, 101L, "demo-a"));
+        accounts.put(STUDENT_B, admin.resetAndLogin(mock, 102L, "demo-b"));
+        accounts.put(TEACHER_OUTSIDER, loginAccount(103L, "demo-teacher-3", "外聘教师", "TEACHER", "ACTIVE"));
+        accounts.put(STUDENT_OUTSIDER, loginAccount(104L, "demo-student-4", "未选课学生", "STUDENT", "ACTIVE"));
+    }
 
     // ---------- 1.2.2.1 查看作业 ----------
 
@@ -663,13 +681,111 @@ class AssignmentModuleTest {
         assertThat(gradeReader.findBySubmissionId(999_999L)).isEmpty();
     }
 
+    // ---------- CSRF、替换附件与操作日志 ----------
+
+    @Test
+    void writeRequests_requireCsrfToken_andRejectMissingOrWrongToken() throws Exception {
+        Instant dueAt = future().truncatedTo(ChronoUnit.SECONDS);
+        long before = countAssignments();
+        String body = json(createRequestBody("缺少CSRF令牌", "要求", dueAt, "100", null, "PUBLISHED"));
+
+        mock.perform(withoutCsrf(TEACHER, post("/api/v1/courses/{courseId}/assignments", COURSE))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mock.perform(as(TEACHER, post("/api/v1/courses/{courseId}/assignments", COURSE))
+                        .header("X-CSRF-Token", "wrong-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        assertThat(countAssignments()).isEqualTo(before);
+
+        // 读接口不需要 CSRF；写接口带正确令牌可成功
+        mock.perform(withoutCsrf(TEACHER, get("/api/v1/courses/{courseId}/assignments", COURSE)))
+                .andExpect(status().isOk());
+        long created = createOk("带CSRF令牌发布", "要求", dueAt, "100", null, "PUBLISHED");
+        assertThat(created).isPositive();
+    }
+
+    @Test
+    void updateAssignment_canReplaceAttachment_andDraftStaysHiddenUntilPublished() throws Exception {
+        byte[] first = "%PDF-1.4 第一版任务书".getBytes(StandardCharsets.UTF_8);
+        byte[] second = "%PDF-1.4 第二版任务书".getBytes(StandardCharsets.UTF_8);
+        long firstFileId = uploadAttachment(TEACHER, COURSE, "任务书-第一版.pdf", first);
+        long secondFileId = uploadAttachment(TEACHER, COURSE, "任务书-第二版.pdf", second);
+        Instant dueAt = future().truncatedTo(ChronoUnit.SECONDS);
+        long draftId = createOk("替换附件-草稿", "先存草稿。", dueAt, "100", firstFileId, "DRAFT");
+
+        // 草稿替换附件：学生仍看不到作业与附件
+        mock.perform(as(TEACHER, patch("/api/v1/assignments/{id}", draftId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"attachmentFileId\":" + secondFileId + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.attachment.fileId").value(secondFileId))
+                .andExpect(jsonPath("$.data.attachment.originalName").value("任务书-第二版.pdf"));
+        mock.perform(as(STUDENT_A, get("/api/v1/assignments/{id}", draftId))).andExpect(status().isNotFound());
+        mock.perform(as(STUDENT_A, get("/api/v1/assignments/{id}/attachment", draftId))).andExpect(status().isNotFound());
+        // 被替换的旧附件已无引用，元数据被清理
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stored_files WHERE id = ?", Integer.class, firstFileId)).isZero();
+
+        // 发布后学生下载到替换后的新附件，与第二次上传的文件逐字节一致
+        mock.perform(as(TEACHER, post("/api/v1/assignments/{id}/publish", draftId))).andExpect(status().isOk());
+        MvcResult download = mock.perform(as(STUDENT_A, get("/api/v1/assignments/{id}/attachment", draftId)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(download.getResponse().getContentAsByteArray()).isEqualTo(second);
+        Map<String, Object> row = findById(listJson(STUDENT_A, "/api/v1/courses/{courseId}/assignments", COURSE), draftId);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> attachment = (Map<String, Object>) row.get("attachment");
+        assertThat(attachment.get("originalName")).isEqualTo("任务书-第二版.pdf");
+
+        // 只改标题不传附件时保留原附件
+        mock.perform(as(TEACHER, patch("/api/v1/assignments/{id}", draftId))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"替换附件-已发布\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.attachment.fileId").value(secondFileId));
+
+        // 操作日志：发布、编辑都能追溯到教师 2
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'PUBLISH' AND target_type = 'ASSIGNMENT' AND target_id = ? AND success = TRUE",
+                Integer.class, draftId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'UPDATE' AND target_type = 'ASSIGNMENT' AND target_id = ? AND success = TRUE",
+                Integer.class, draftId)).isEqualTo(2);
+    }
+
+    @Test
+    void auditLog_recordsAssignmentCreateAndGradeOperations() throws Exception {
+        Instant dueAt = future().truncatedTo(ChronoUnit.SECONDS);
+        long draftId = createOk("操作日志-草稿", "用于核对操作日志。", dueAt, "100", null, "DRAFT");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'CREATE' AND target_type = 'ASSIGNMENT' AND target_id = ? AND success = TRUE",
+                Integer.class, draftId)).isEqualTo(1);
+        mock.perform(as(TEACHER, post("/api/v1/assignments/{id}/publish", draftId))).andExpect(status().isOk());
+        // 重复发布不改变状态，也不重复记日志
+        mock.perform(as(TEACHER, post("/api/v1/assignments/{id}/publish", draftId))).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'PUBLISH' AND target_type = 'ASSIGNMENT' AND target_id = ? AND success = TRUE",
+                Integer.class, draftId)).isEqualTo(1);
+
+        MvcResult submitted = submitRaw(STUDENT_A, draftId, "日志作业.pdf", "日志测试内容".getBytes(StandardCharsets.UTF_8));
+        assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
+        long submissionId = readLong(submitted, "$.data.id");
+        mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"score\":91,\"feedback\":\"日志测试评语\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'UPDATE' AND target_type = 'GRADE' AND target_id = ? AND success = TRUE",
+                Integer.class, submissionId)).isEqualTo(1);
+    }
+
     // ---------- 权限与越权总检查 ----------
 
     @Test
     void accessControl_guestNonMemberAndRoleBoundaries() throws Exception {
         ensureUser(103L, "demo-teacher-3", "外聘教师", "TEACHER", "ACTIVE");
         ensureUser(104L, "demo-student-4", "未选课学生", "STUDENT", "ACTIVE");
-        ensureUser(105L, "demo-student-5", "已禁用学生", "STUDENT", "DISABLED");
+        loginAccount(105L, "demo-student-5", "已禁用学生", "STUDENT", "ACTIVE");
+        jdbc.update("UPDATE users SET status = 'DISABLED' WHERE id = 105");
 
         // 访客未登录：全部接口返回 401
         mock.perform(as(GUEST, get("/api/v1/courses/1001/assignments")))
@@ -737,8 +853,9 @@ class AssignmentModuleTest {
         mock.perform(as(STUDENT_A, get("/api/v1/assignments/abc")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
 
-        // 默认身份仍是学生甲（不带头访问原有样例作业 2001）
-        mock.perform(get("/api/v1/assignments/2001"))
+        // 不带登录会话访问受保护接口返回 401；学生登录后可读取样例作业 2001
+        mock.perform(get("/api/v1/assignments/2001")).andExpect(status().isUnauthorized());
+        mock.perform(as(STUDENT_A, get("/api/v1/assignments/2001")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.maxScore").value(100.0))
                 .andExpect(jsonPath("$.data.dueAt").value("2026-01-12T12:00:00Z"));
@@ -746,8 +863,28 @@ class AssignmentModuleTest {
 
     // ---------- 工具方法 ----------
 
+    /** 已登录账号的请求带上会话和 CSRF 令牌；未登记的编号当作访客，不带会话。 */
     private MockHttpServletRequestBuilder as(String userId, MockHttpServletRequestBuilder builder) {
-        return builder.header("X-Dev-User", userId);
+        TestAccounts account = accounts.get(userId);
+        if (account == null) {
+            return builder;
+        }
+        return builder.session(account.session()).header("X-CSRF-Token", account.csrf());
+    }
+
+    /** 仅带会话、不带 CSRF 令牌的写请求，用于验证 CSRF 校验。 */
+    private MockHttpServletRequestBuilder withoutCsrf(String userId, MockHttpServletRequestBuilder builder) {
+        return builder.session(accounts.get(userId).session());
+    }
+
+    /** 创建（或复用）账号，由管理员重置密码后登录，返回可用的会话与 CSRF 令牌。 */
+    private TestAccounts loginAccount(long id, String loginName, String displayName, String role, String status)
+            throws Exception {
+        ensureUser(id, loginName, displayName, role, status);
+        TestAccounts admin = TestAccounts.admin(mock);
+        TestAccounts account = admin.resetAndLogin(mock, id, loginName);
+        accounts.put(String.valueOf(id), account);
+        return account;
     }
 
     private static Instant future() {
@@ -807,7 +944,7 @@ class AssignmentModuleTest {
 
     /** 同课程的位另一位教师上传附件，用于验证不能冒用他人上传的文件。 */
     private long uploadAttachmentFromOtherTeacher() throws Exception {
-        ensureUser(106L, "demo-teacher-6", "协同教师", "TEACHER", "ACTIVE");
+        loginAccount(106L, "demo-teacher-6", "协同教师", "TEACHER", "ACTIVE");
         Integer member = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM course_members WHERE course_id = ? AND user_id = 106", Integer.class, COURSE);
         if (member == null || member == 0) {

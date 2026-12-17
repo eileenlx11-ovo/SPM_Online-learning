@@ -1,5 +1,7 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.platform.AuditLog;
+import cn.spm.learning.platform.SubmissionGuard;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +31,16 @@ class SubmissionService implements AssignmentGradeReader {
     private final AssignmentRepository repo;
     private final AssignmentAccess access;
     private final StoredFileGateway files;
+    private final SubmissionGuard submissionGuard;
+    private final AuditLog audit;
 
-    SubmissionService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files) {
+    SubmissionService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files,
+                      SubmissionGuard submissionGuard, AuditLog audit) {
         this.repo = repo;
         this.access = access;
         this.files = files;
+        this.submissionGuard = submissionGuard;
+        this.audit = audit;
     }
 
     /** 评分请求体：score 必填且不超过满分，feedback 为教师评语原文。 */
@@ -58,6 +65,8 @@ class SubmissionService implements AssignmentGradeReader {
         if (now.isAfter(assignment.dueAt())) {
             throw ApiException.conflict("作业已截止，不能提交或覆盖");
         }
+        // 与 A 的归档操作互斥：课程已归档时返回 409，事务提交前一直持有课程锁
+        submissionGuard.assignment(assignmentId);
 
         StoredFileMeta newFile;
         boolean createdNewFile = false;
@@ -242,6 +251,8 @@ class SubmissionService implements AssignmentGradeReader {
             }
         }
         repo.updateGrade(submissionId, score, feedback);
+        // 内容操作日志（WBS 1.4.3.5）：评分与评语的修改记录到对应提交
+        audit.record(actor.id(), AuditLog.Action.UPDATE, AuditLog.Target.GRADE, submissionId, true);
         return toGrade(repo.findSubmission(submissionId)
                 .orElseThrow(() -> new IllegalStateException("评分保存失败")));
     }

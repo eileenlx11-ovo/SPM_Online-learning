@@ -43,8 +43,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* 页面头部 */
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin: 28px 0 18px; }
 .hero h1 { font-size: clamp(24px, 3vw, 30px); margin-bottom: 6px; }
-.identity { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-.identity select { min-width: 190px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 14px; color: var(--ink); }
+.identity { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 13px; color: var(--muted); }
+.identity .account-text { text-align: right; line-height: 1.6; }
+.identity .account-text strong { color: var(--ink); }
+.identity .account-actions { display: flex; gap: 6px; }
 
 /* 卡片与面板 */
 .card, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }

@@ -1,23 +1,16 @@
 // 学生端页面逻辑：作业列表、提交/覆盖提交、我的提交记录与教师评语。
 import {
   api, download, esc, formatTime, formatScore, formatBytes,
-  useIdentityScope, setDevUser, explainError, submissionStatusLabel
+  explainError, submissionStatusLabel
 } from "/assignments/api.js";
+import { initAuthUI } from "/assignments/auth-ui.js";
 
 const byId = (id) => document.getElementById(id);
 const listEl = byId("assignmentList");
 const recordsEl = byId("records");
 const messageEl = byId("globalMessage");
 const courseInput = byId("courseId");
-const identitySelect = byId("devUser");
-
-// 学生端单独保存身份，默认学生甲（101）；不影响教师端页面的默认教师身份
-identitySelect.value = useIdentityScope("student", "101");
-identitySelect.addEventListener("change", () => {
-  setDevUser(identitySelect.value);
-  clearMessage();
-  load();
-});
+const authArea = byId("authArea");
 byId("refresh").addEventListener("click", () => {
   clearMessage();
   load();
@@ -91,9 +84,10 @@ function assignmentCard(a) {
     ? `<p class="notice closed">作业已截止，不能再提交或覆盖；已提交的记录与成绩保留不变。</p>`
     : `
       <form class="submit-form" data-submit-form="${a.id}">
-        <label class="file-field">选择文件（不超过 30 MB）
+        <label class="file-field">选择文件（不超过 30 MB，支持 PDF、Word、图片等任意格式）
           <input type="file" name="file" required>
         </label>
+        <span class="selected-file muted" data-selected-file></span>
         <button type="submit" class="btn primary">${mine ? "重新提交（覆盖原文件）" : "提交作业"}</button>
         <span class="message" data-message role="status"></span>
         ${mine ? `<span class="muted" style="font-size:12px">截止前重新提交会替换原文件，原评分将清空并等待教师重新批改。</span>` : ""}
@@ -194,6 +188,17 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+// 选择文件后显示已选文件名与大小，提交前先核对
+listEl.addEventListener("change", (event) => {
+  const input = event.target.closest("input[type=file]");
+  if (!input) return;
+  const form = input.closest("form");
+  const hint = form?.querySelector("[data-selected-file]");
+  if (!hint) return;
+  const file = input.files && input.files[0];
+  hint.textContent = file ? `已选择：${file.name}（${formatBytes(file.size)}）` : "";
+});
+
 // 事件委托：提交作业
 listEl.addEventListener("submit", async (event) => {
   const form = event.target.closest("form[data-submit-form]");
@@ -213,11 +218,11 @@ listEl.addEventListener("submit", async (event) => {
   }
   const file = input.files[0];
   if (file.size === 0) {
-    show("文件内容为空，无法提交。", "error");
+    show(`文件内容为空，无法提交：${file.name}。`, "error");
     return;
   }
   if (file.size > 30 * 1024 * 1024) {
-    show("文件不能超过 30 MB。", "error");
+    show(`文件不能超过 30 MB：${file.name}（${formatBytes(file.size)}）。`, "error");
     return;
   }
   button.disabled = true;
@@ -225,6 +230,7 @@ listEl.addEventListener("submit", async (event) => {
   try {
     const formData = new FormData();
     formData.append("file", file);
+    show(`正在提交 ${file.name}（${formatBytes(file.size)}）…`);
     const saved = await api(`/api/v1/assignments/${assignmentId}/submission`, { method: "PUT", body: formData });
     const success = `提交成功：${saved.originalName}（${formatTime(saved.submittedAt)}）。`;
     await load();
@@ -236,4 +242,8 @@ listEl.addEventListener("submit", async (event) => {
   }
 });
 
+await initAuthUI(authArea, () => {
+  clearMessage();
+  load();
+});
 load();

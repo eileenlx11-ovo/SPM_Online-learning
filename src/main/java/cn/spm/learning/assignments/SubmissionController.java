@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,8 +32,10 @@ class SubmissionController {
 
     /** 学生提交作业文件（multipart/form-data，字段名 file）。截止前重复提交会覆盖原记录。 */
     @PutMapping(value = "/api/v1/assignments/{assignmentId}/submission", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    ApiResponse<SubmissionView> submitFile(@PathVariable long assignmentId, @RequestPart("file") MultipartFile file) {
-        AssignmentAccess.Actor actor = access.requireActor();
+    ApiResponse<SubmissionView> submitFile(@PathVariable long assignmentId,
+                                           @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
+                                           @RequestPart("file") MultipartFile file) {
+        AssignmentAccess.Actor actor = access.requireWriteActor(csrf);
         byte[] content;
         try {
             content = file.getBytes();
@@ -45,8 +48,10 @@ class SubmissionController {
 
     /** 学生按 fileId 提交作业（JSON 方式）。 */
     @PutMapping(value = "/api/v1/assignments/{assignmentId}/submission", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ApiResponse<SubmissionView> submitByFileId(@PathVariable long assignmentId, @RequestBody SubmitByFileId body) {
-        AssignmentAccess.Actor actor = access.requireActor();
+    ApiResponse<SubmissionView> submitByFileId(@PathVariable long assignmentId,
+                                               @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
+                                               @RequestBody SubmitByFileId body) {
+        AssignmentAccess.Actor actor = access.requireWriteActor(csrf);
         return ApiResponse.ok(submissions.submit(assignmentId, body == null ? null : body.fileId(),
                 null, null, null, actor));
     }
@@ -86,8 +91,9 @@ class SubmissionController {
     /** 教师保存评分与评语（重复保存覆盖原值）。 */
     @PutMapping("/api/v1/submissions/{submissionId}/grade")
     ApiResponse<SubmissionGrade> grade(@PathVariable long submissionId,
+                                       @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
                                        @RequestBody SubmissionService.GradeRequest request) {
-        return ApiResponse.ok(submissions.grade(submissionId, request, access.requireActor()));
+        return ApiResponse.ok(submissions.grade(submissionId, request, access.requireWriteActor(csrf)));
     }
 
     /** 读取单条提交的评分结果。 */

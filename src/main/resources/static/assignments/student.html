@@ -25,15 +25,7 @@
         <h1>我的作业</h1>
         <p class="muted">查看本课程已发布作业的要求、附件与截止时间；在截止前提交或更新作业文件，并查看教师的评分与评语。</p>
       </div>
-      <div class="identity">
-        <label for="devUser">本地演示身份（B 的登录合入前使用）</label>
-        <select id="devUser">
-          <option value="101">学生甲（101）</option>
-          <option value="102">学生乙（102）</option>
-          <option value="2">教师（2）</option>
-          <option value="0">访客（未登录）</option>
-        </select>
-      </div>
+      <div class="identity" id="authArea" aria-live="polite"></div>
     </section>
 
     <div class="toolbar card">

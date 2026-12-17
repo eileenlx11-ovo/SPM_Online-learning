@@ -1,7 +1,6 @@
 package cn.spm.learning.assignments;
 
 import cn.spm.learning.accounts.CurrentUser;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** 从 CurrentUser 取得当前操作人，并统一核对账号状态、角色和课程成员关系。 */
@@ -9,23 +8,19 @@ import org.springframework.stereotype.Component;
 class AssignmentAccess {
     record Actor(long id, String loginName, String displayName, String role) {}
 
-    private final ObjectProvider<CurrentUser> currentUsers;
+    private final CurrentUser currentUser;
     private final AssignmentRepository repo;
 
-    AssignmentAccess(ObjectProvider<CurrentUser> currentUsers, AssignmentRepository repo) {
-        this.currentUsers = currentUsers;
+    AssignmentAccess(CurrentUser currentUser, AssignmentRepository repo) {
+        this.currentUser = currentUser;
         this.repo = repo;
     }
 
     /** 未登录、会话失效或账号未启用一律返回 401。 */
     Actor requireActor() {
-        CurrentUser current = currentUsers.getIfAvailable();
-        if (current == null) {
-            throw ApiException.unauthorized("请先登录");
-        }
         long id;
         try {
-            id = current.requireId();
+            id = currentUser.requireId();
         } catch (RuntimeException ex) {
             throw ApiException.unauthorized("请先登录");
         }
@@ -38,6 +33,13 @@ class AssignmentAccess {
             throw ApiException.unauthorized("账号不可用，请联系管理员");
         }
         return new Actor(user.id(), user.loginName(), user.displayName(), user.role());
+    }
+
+    /** 写操作（发布、编辑、上传、提交、评分）：先验登录身份，再核对会话 CSRF 令牌。 */
+    Actor requireWriteActor(String csrfToken) {
+        Actor actor = requireActor();
+        currentUser.requireCsrf(csrfToken);
+        return actor;
     }
 
     AssignmentRepository.CourseRow requireCourse(long courseId) {

@@ -1,14 +1,15 @@
 // 教师端页面逻辑：发布作业与截止时间、草稿发布、编辑作业、提交列表、评分评语、批量下载。
 import {
   api, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
-  useIdentityScope, setDevUser, explainError, submissionStatusLabel
+  explainError, submissionStatusLabel
 } from "/assignments/api.js";
+import { initAuthUI } from "/assignments/auth-ui.js";
 
 const byId = (id) => document.getElementById(id);
 const listEl = byId("assignmentList");
 const globalMessage = byId("globalMessage");
 const courseInput = byId("courseId");
-const identitySelect = byId("devUser");
+const authArea = byId("authArea");
 const submissionPanel = byId("submissionPanel");
 const submissionTable = byId("submissionTable");
 const submissionMessage = byId("submissionMessage");
@@ -25,18 +26,6 @@ const state = {
   grading: null // { submissionId, studentName, maxScore }
 };
 
-// 教师端单独保存身份，默认教师（2）；先打开过学生端也不会沿用学生的身份
-identitySelect.value = useIdentityScope("teacher", "2");
-identitySelect.addEventListener("change", () => {
-  setDevUser(identitySelect.value);
-  state.selectedAssignmentId = null;
-  state.editingId = null;
-  closeEdit();
-  closeGrade();
-  submissionPanel.classList.add("hidden");
-  setGlobal("");
-  loadAll();
-});
 byId("refresh").addEventListener("click", () => {
   setGlobal("");
   loadAll();
@@ -100,12 +89,17 @@ function renderAssignments() {
 }
 
 function assignmentCard(a) {
-  const statusBadge = a.status === "DRAFT"
+  const draft = a.status === "DRAFT";
+  const statusBadge = draft
     ? `<span class="badge draft">草稿（学生不可见）</span>`
     : `<span class="badge published">已发布</span>`;
-  const dueBadge = a.overdue
+  // 草稿还没有截止和提交的概念，只展示发布后的信息
+  const dueBadge = draft ? "" : (a.overdue
     ? `<span class="badge closed">已截止</span>`
-    : `<span class="badge todo">未截止</span>`;
+    : `<span class="badge todo">未截止</span>`);
+  const counts = draft
+    ? ""
+    : `<span class="badge">提交 ${a.submissionCount == null ? "—" : a.submissionCount} 份</span><span class="badge">已批 ${a.gradedCount == null ? "—" : a.gradedCount} 份</span>`;
   const attachment = a.attachment
     ? `<button type="button" class="link" data-download-attachment="${a.id}" data-file-name="${esc(a.attachment.originalName)}">${esc(a.attachment.originalName)}（${esc(formatBytes(a.attachment.sizeBytes))}）</button>`
     : "无";
@@ -115,7 +109,7 @@ function assignmentCard(a) {
       <header class="assignment-head">
         <div>
           <h3>#${a.id} ${esc(a.title)}</h3>
-          <div class="badges">${statusBadge}${dueBadge}<span class="badge">提交 ${a.submissionCount == null ? "—" : a.submissionCount} 份</span><span class="badge">已批 ${a.gradedCount == null ? "—" : a.gradedCount} 份</span></div>
+          <div class="badges">${statusBadge}${dueBadge}${counts}</div>
         </div>
         <div class="deadline">
           <span class="muted">截止时间</span>
@@ -220,6 +214,10 @@ function openEdit(id) {
   byId("editDescription").value = assignment.description;
   byId("editDueAt").value = toLocalInput(assignment.dueAt);
   byId("editMaxScore").value = formatScore(assignment.maxScore) === "—" ? "" : String(Number(assignment.maxScore));
+  byId("editAttachmentCurrent").textContent = assignment.attachment
+    ? `当前附件：${assignment.attachment.originalName}（${formatBytes(assignment.attachment.sizeBytes)}）`
+    : "当前无附件";
+  byId("editAttachment").value = "";
   setText(byId("editMessage"), "");
   byId("editPanel").classList.remove("hidden");
   byId("editPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -257,8 +255,19 @@ byId("editForm").addEventListener("submit", async (event) => {
   if (assignment && Math.abs(Number(assignment.maxScore) - maxScore) > 1e-9) {
     body.maxScore = maxScore;
   }
+  const fileInput = byId("editAttachment");
+  const file = fileInput.files && fileInput.files.length ? fileInput.files[0] : null;
+  if (file && file.size === 0) return setText(messageEl, "附件内容为空，请重新选择文件。", "error");
+  if (file && file.size > 30 * 1024 * 1024) return setText(messageEl, "附件不能超过 30 MB。", "error");
   setText(messageEl, "正在保存…");
   try {
+    // 选择新附件时先上传拿到 fileId，再随 PATCH 一起提交；不选文件则保留原附件
+    if (file) {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploaded = await api(`/api/v1/courses/${assignment.courseId}/assignments/attachments`, { method: "POST", body: formData });
+      body.attachmentFileId = uploaded.fileId;
+    }
     const updated = await api(`/api/v1/assignments/${state.editingId}`, { method: "PATCH", json: body });
     setText(messageEl, "已保存修改。", "ok");
     closeEdit();
@@ -305,7 +314,7 @@ function renderSubmissionTable(rows) {
       : `<span class="muted">—</span>`;
     const scoreCell = row.status === "GRADED"
       ? `${esc(formatScore(row.score))} / ${esc(formatScore(row.maxScore))}`
-      : (row.submitted ? "—" : "—");
+      : (row.submitted ? `<span class="muted">待批改</span>` : "—");
     const feedbackCell = row.feedback ? `<div class="feedback-cell">${esc(row.feedback)}</div>` : `<span class="muted">—</span>`;
     const action = row.submitted
       ? `<button type="button" class="btn small ${row.status === "GRADED" ? "" : "primary"}" data-grade="${row.id}" data-student="${esc(row.studentName)}" data-max="${esc(formatScore(row.maxScore))}" data-score="${row.score ?? ""}" data-feedback="${esc(row.feedback ?? "")}">${row.status === "GRADED" ? "修改评分" : "评分"}</button>`
@@ -455,7 +464,16 @@ archiveButton.addEventListener("click", async () => {
   }
 });
 
-// 初始化
+// 初始化：先读取登录会话，再加载课程作业
 byId("createDueAt").value = defaultDueAt();
 byId("createMaxScore").value = "100";
+await initAuthUI(authArea, () => {
+  state.selectedAssignmentId = null;
+  state.editingId = null;
+  closeEdit();
+  closeGrade();
+  submissionPanel.classList.add("hidden");
+  setGlobal("");
+  loadAll();
+});
 loadAll();

@@ -1,4 +1,4 @@
-// 作业与批改模块的公共请求封装：统一加前缀、本地演示身份请求头，并把错误整理成可读提示。
+// 作业与批改模块的公共请求封装：统一前缀、同源登录会话与 CSRF 令牌，并把错误整理成可读提示。
 
 export class ApiError extends Error {
   constructor(message, status, code) {
@@ -8,40 +8,51 @@ export class ApiError extends Error {
   }
 }
 
-const DEV_USER_KEY_PREFIX = "spm-assignments-dev-user:";
-let devUserKey = `${DEV_USER_KEY_PREFIX}student`;
+let csrfToken = "";
+let currentAccount = null;
 
-/**
- * 本地演示身份按页面分开保存：学生端用 student，教师端用 teacher。
- * 同一浏览器先打开学生端再打开教师端时，教师端仍是默认的教师身份，不会沿用学生页的选择；
- * 两个标签页也可以分别保持不同身份，方便一边当教师、一边当学生。
- */
-export function useIdentityScope(scope, defaultUser) {
-  devUserKey = `${DEV_USER_KEY_PREFIX}${scope}`;
-  if (localStorage.getItem(devUserKey) === null) {
-    localStorage.setItem(devUserKey, defaultUser);
+/** 读取当前登录会话（B 的 /auth/session）：刷新页面后可恢复账号与 CSRF 令牌。 */
+export async function loadSession() {
+  try {
+    const data = await api("/api/v1/auth/session");
+    currentAccount = data?.account || null;
+    csrfToken = data?.csrfToken || "";
+  } catch {
+    currentAccount = null;
+    csrfToken = "";
   }
-  return localStorage.getItem(devUserKey);
+  return { account: currentAccount, csrfToken };
 }
 
-export function getDevUser() {
-  return localStorage.getItem(devUserKey) ?? "";
+/** 登录：成功后浏览器保存同源会话，返回的 csrfToken 用于后续写请求的 X-CSRF-Token 请求头。 */
+export async function login(loginName, password) {
+  const data = await api("/api/v1/auth/login", { method: "POST", json: { loginName, password } });
+  currentAccount = data?.account || null;
+  csrfToken = data?.csrfToken || "";
+  return data;
 }
 
-export function setDevUser(value) {
-  localStorage.setItem(devUserKey, value);
+/** 退出登录：按接口约定，退出也是写请求，需要携带 CSRF 令牌。 */
+export async function logout() {
+  await api("/api/v1/auth/logout", { method: "POST" });
+  currentAccount = null;
+  csrfToken = "";
 }
 
-function withIdentity(headers) {
-  const dev = getDevUser();
-  if (dev !== "") {
-    headers.set("X-Dev-User", dev);
+export function getAccount() {
+  return currentAccount;
+}
+
+function writeHeaders(headers, method) {
+  const finalHeaders = new Headers(headers || {});
+  if (!["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase()) && csrfToken) {
+    finalHeaders.set("X-CSRF-Token", csrfToken);
   }
-  return headers;
+  return finalHeaders;
 }
 
 export async function api(path, { method = "GET", json, body, headers } = {}) {
-  const finalHeaders = withIdentity(new Headers(headers || {}));
+  const finalHeaders = writeHeaders(headers, method);
   let payload = body;
   if (json !== undefined) {
     finalHeaders.set("Content-Type", "application/json");
@@ -49,7 +60,7 @@ export async function api(path, { method = "GET", json, body, headers } = {}) {
   }
   let response;
   try {
-    response = await fetch(path, { method, headers: finalHeaders, body: payload });
+    response = await fetch(path, { method, headers: finalHeaders, body: payload, credentials: "same-origin" });
   } catch {
     throw new ApiError("无法连接到服务，请确认本地应用已启动。", 0, "NETWORK");
   }
@@ -67,11 +78,11 @@ export async function api(path, { method = "GET", json, body, headers } = {}) {
   return data ? data.data : null;
 }
 
-/** 带身份请求头下载文件（浏览器直接打开链接不会携带本地演示身份请求头）。 */
+/** 下载文件：携带当前浏览器的同源会话 Cookie，文件名优先取 Content-Disposition。 */
 export async function download(path, fallbackName) {
   let response;
   try {
-    response = await fetch(path, { headers: withIdentity(new Headers()) });
+    response = await fetch(path, { credentials: "same-origin" });
   } catch {
     throw new ApiError("无法连接到服务，请确认本地应用已启动。", 0, "NETWORK");
   }
@@ -143,8 +154,8 @@ export function toLocalInput(iso) {
 }
 
 export function explainError(error) {
-  if (error?.status === 401) return "当前为访客或登录已失效，请在右上角切换为已登录身份。";
-  if (error?.status === 403) return `没有权限：${error.message}（可在右上角切换身份后重试）`;
+  if (error?.status === 401) return "请先登录后再操作（可在页面右上角点击“登录”）。";
+  if (error?.status === 403) return `没有权限：${error.message}`;
   return error?.message || "操作失败，请稍后重试。";
 }
 
