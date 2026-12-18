@@ -59,13 +59,16 @@
 - 内容模块在自己的写入事务中注入 [AuditLog](../src/main/java/cn/spm/learning/platform/AuditLog.java)，例如 `audit.record(currentUser.requireId(), AuditLog.Action.OFFLINE, AuditLog.Target.ANNOUNCEMENT, id, true)`。发布、编辑、删除分别用 PUBLISH、UPDATE、DELETE。服务端从登录会话取操作人，不接受客户端自报日志。登录查无账号时编号为空。
 - E、G 在验证身份和归属后，在同一个写入事务中调用 [SubmissionGuard](../src/main/java/cn/spm/learning/platform/SubmissionGuard.java)。交作业前用 `guard.assignment(assignmentId)`，创建答卷前用 `guard.quiz(quizId)`，暂存、交卷前用 `guard.attempt(attemptId)`。课程已归档时返回 409。已提交的回执和已发布成绩按原有权限读取。归档检查不代替截止时间、次数和归属检查。
 
+## 首页、公告与帮助
+
+教师通过 `POST /courses/{courseId}/announcements` 提交 `title`、`content` 发布公告，通过 `PATCH` 或 `DELETE /announcements/{id}` 维护原公告。管理员可修正或下线公告。公开详情、实时订阅、管理权限及帮助接口见 [首页、公告与帮助模块说明](announcements.md)。
+
 ## 待实现的跨模块接口
 
 以下规定调用方需要依赖的路径、参数和结果。各模块内部管理页面按同一规则补充，修改共用字段时同步调用方。
 
 | 负责人 | 请求 | 输入和结果 |
 | --- | --- | --- |
-| C | POST /courses/{courseId}/announcements | title、content，返回公告。PATCH 或 DELETE /announcements/{id} 维护原公告 |
 | D | POST /files，GET /files/{fileId} | 上传附 purpose，取值 AVATAR、MATERIAL、ASSIGNMENT、SUBMISSION。下载返回文件流 |
 | D | PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage。保存累计值，重复请求不叠加 |
 | E | POST /courses/{courseId}/assignments | title、description、dueAt、maxScore、attachmentFileId，返回作业 id |
