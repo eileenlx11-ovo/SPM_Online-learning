@@ -23,6 +23,8 @@
 
 公共导航统一提供「课程首页」「帮助中心」「账号与个人中心」，教师和管理员按身份显示「公告管理」，管理员额外显示「异常公告」。页面切换课程会保留 `courseId`，帮助页和「关于我们」返回时仍回到原课程。
 
+操作指南和交卷异常提示共用答卷入口 `/attempts/study.html?courseId={courseId}`。发卷或答卷页面未包含在当前构建时，帮助接口对应的 `entryPath` 为 `null`，页面仅展示操作说明。
+
 `mysql` 配置的根路径 `/` 由 A 的 `PlatformHome` 跳转到 `/announcements/index.html`；`local` 根路径仍保留本地联调页。
 
 ## 公开接口

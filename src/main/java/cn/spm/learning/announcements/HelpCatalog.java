@@ -1,5 +1,7 @@
 package cn.spm.learning.announcements;
 
+import org.springframework.core.io.ClassPathResource;
+
 import java.util.List;
 
 /** 帮助中心内容。入口名称与 F「出卷与阅卷」、G「答卷与错题」页面保持一致。 */
@@ -19,20 +21,25 @@ public final class HelpCatalog {
     public record Catalog(List<Guide> guides, List<Faq> faq, List<About> about) {
     }
 
+    private static String coursePage(String path) {
+        return new ClassPathResource("static" + path).exists() ? path + "?courseId={courseId}" : null;
+    }
+
     public static Catalog load() {
+        String studyPage = coursePage("/attempts/study.html");
         List<Guide> guides = List.of(
                 new Guide("teacher-publish-quiz", "教师发卷", "教师", "出卷与阅卷",
-                        "/quizzes/index.html?courseId={courseId}",
+                        coursePage("/quizzes/index.html"),
                         List.of("使用教师账号登录，回到课程首页并选择要发卷的课程。",
-                                "在公共导航进入「出卷与阅卷」，新增题目或从题库选择题目，分别设置单选题、判断题和简答题及分值。",
+                                "进入「出卷与阅卷」，新增题目或从题库选择题目，分别设置单选题、判断题和简答题及分值。",
                                 "按知识点组卷并核对总分，保存后再点击「发布测验」。",
                                 "发布后检查学生端已出现对应测验，且作答页面不显示标准答案。")),
                 new Guide("student-submit-quiz", "学生交卷", "学生", "答卷与错题",
-                        "/attempts/index.html?courseId={courseId}",
-                        List.of("使用学生账号登录，回到课程首页并选择对应课程。",
-                                "在公共导航进入「答卷与错题」，打开已发布测验，核对题型、分值和限交次数。",
-                                "完成全部题目后先点「暂存」，确认保存成功；检查无遗漏后点「提交试卷」。",
-                                "交卷后查看客观题得分和待批提示；成绩发布后在「成绩与学情」查看个人结果。"))
+                        studyPage,
+                        List.of("使用学生账号登录，进入「答卷与错题」并核对当前课程。",
+                                "点击「查看测验要求」，核对题型、分值和限交次数。",
+                                "答题后点击「保存草稿」，确认无遗漏后点击「提交试卷」。",
+                                "交卷后核对提交状态，成绩发布后查看得分和错题。"))
         );
         List<Faq> faq = List.of(
                 new Faq("login-failed", "登录失败怎么办", "提示账号或密码错误、账号待审核或账号已停用。",
@@ -43,7 +50,7 @@ public final class HelpCatalog {
                         "/announcements/index.html?courseId={courseId}"),
                 new Faq("submission-exception", "交卷异常怎么办", "网络中断、重复点击或页面提示交卷失败。",
                         "不要连续重复点击提交；先重新进入「答卷与错题」查看是否已有答卷回执或草稿，保留页面提示并联系教师核对答卷状态。",
-                        "/attempts/index.html?courseId={courseId}")
+                        studyPage)
         );
         List<About> about = List.of(
                 new About("project", "项目介绍",

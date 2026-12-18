@@ -250,14 +250,18 @@ class AnnouncementFlowTest {
         }
         assertThat(teacherGuide).isNotNull();
         assertThat(teacherGuide.path("entry").asText()).isEqualTo("出卷与阅卷");
-        assertThat(teacherGuide.path("entryPath").asText()).contains("/quizzes/index.html");
+        checkCourseLink(teacherGuide, "/quizzes/index.html");
         assertThat(teacherGuide.path("steps")).isNotEmpty();
         assertThat(studentGuide).isNotNull();
         assertThat(studentGuide.path("entry").asText()).isEqualTo("答卷与错题");
-        assertThat(studentGuide.path("entryPath").asText()).contains("/attempts/index.html");
+        checkCourseLink(studentGuide, "/attempts/study.html");
         assertThat(studentGuide.path("steps")).isNotEmpty();
 
         var faqText = help.path("faq").findValuesAsText("title").toString();
+        var submitFaq = help.path("faq").findParents("entryPath").stream()
+                .filter(faq -> "submission-exception".equals(faq.path("id").asText()))
+                .findFirst().orElseThrow();
+        assertThat(submitFaq.path("entryPath")).isEqualTo(studentGuide.path("entryPath"));
         assertThat(faqText).contains("登录失败", "课件打不开", "交卷异常");
         assertThat(help.path("faq").findValuesAsText("solution").toString()).contains("管理员", "刷新", "答卷");
         assertThat(help.path("about").findValuesAsText("title")).containsExactly("项目介绍", "团队说明");
@@ -267,5 +271,17 @@ class AnnouncementFlowTest {
         for (String page : List.of("index.html", "help.html", "manage.html", "admin.html", "style.css", "app.js")) {
             assertThat(perform("GET", "/announcements/" + page, null, null, null).getResponse().getStatus()).isEqualTo(200);
         }
+    }
+
+    private void checkCourseLink(JsonNode guide, String page) throws Exception {
+        var link = guide.path("entryPath");
+        if (getClass().getResource("/static" + page) == null) {
+            assertThat(link.isNull()).as("未接入的页面不应输出链接 %s", page).isTrue();
+            return;
+        }
+        assertThat(link.asText()).isEqualTo(page + "?courseId={courseId}");
+        var response = perform("GET", link.asText().replace("{courseId}", "1002"), null, null, null).getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("text/html");
     }
 }

@@ -18,10 +18,13 @@ function renderGuides(guides) {
     const badge = node("span", "badge badge-role", guide.audience);
     card.append(badge, node("h3", "", guide.title));
     const entry = node("div", "guide-entry");
-    entry.append(document.createTextNode("对应页面入口："));
-    const link = node("a", "text-link", `进入「${guide.entry}」`);
-    link.href = fillPath(guide.entryPath);
-    entry.append(link);
+    if (guide.entryPath) {
+      const link = node("a", "text-link", `进入「${guide.entry}」`);
+      link.href = fillPath(guide.entryPath);
+      entry.append(link);
+    } else {
+      entry.textContent = `「${guide.entry}」暂未开放，可先查看操作步骤。`;
+    }
     card.append(entry);
     const steps = node("ol");
     for (const step of guide.steps) steps.append(node("li", "", step));
