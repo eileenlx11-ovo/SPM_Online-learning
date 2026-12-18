@@ -12,8 +12,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * D 模块文件服务合入前的临时存储实现：文件内容写入本机 ${spm.files.root:./uploads} 目录，
- * 元数据写入 stored_files。设置 spm.files.local-fallback=false 可关闭本实现，改用 D 提供的网关。
+ * 文件按 stored_files 的相对路径写入平台备份目录。D 提供网关后可用 spm.files.local-fallback=false 关闭本实现。
  */
 @Component
 @ConditionalOnProperty(prefix = "spm.files", name = "local-fallback", havingValue = "true", matchIfMissing = true)
@@ -24,7 +23,7 @@ class LocalStoredFileGateway implements StoredFileGateway {
     private final AssignmentRepository repo;
     private final Path root;
 
-    LocalStoredFileGateway(AssignmentRepository repo, @Value("${spm.files.root:./uploads}") String root) {
+    LocalStoredFileGateway(AssignmentRepository repo, @Value("${spm.storage-root:./uploads}") String root) {
         this.repo = repo;
         this.root = Paths.get(root).toAbsolutePath().normalize();
     }

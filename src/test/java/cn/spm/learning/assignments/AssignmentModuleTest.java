@@ -5,6 +5,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -49,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:assignments_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE",
-        "spm.files.root=target/test-uploads"
+        "spm.storage-root=target/test-uploads"
 })
 @ActiveProfiles("local")
 @AutoConfigureMockMvc
@@ -66,6 +68,7 @@ class AssignmentModuleTest {
     @Autowired MockMvc mock;
     @Autowired JdbcTemplate jdbc;
     @Autowired AssignmentGradeReader gradeReader;
+    @Value("${spm.storage-root}") Path storageRoot;
 
     /** 用例内可用的登录会话，键为账号编号：2 教师、101 学生甲、102 学生乙，其余在用例中按需创建。 */
     private final Map<String, TestAccounts> accounts = new HashMap<>();
@@ -213,6 +216,25 @@ class AssignmentModuleTest {
     }
 
     // ---------- 1.2.2.2 文件提交 ----------
+
+    @Test
+    void teacherAttachmentAndStudentSubmissionUseBackupRoot() throws Exception {
+        byte[] task = "教师任务书".getBytes(StandardCharsets.UTF_8);
+        byte[] answer = "学生作业".getBytes(StandardCharsets.UTF_8);
+        long attachmentId = uploadAttachment(TEACHER, COURSE, "task.txt", task);
+        long assignmentId = createOk("备份目录核对", "提交文件", future(), "100", attachmentId, "PUBLISHED");
+        MvcResult submitted = submitRaw(STUDENT_A, assignmentId, "answer.txt", answer);
+        assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
+
+        assertBackedUpFile(attachmentId, task);
+        assertBackedUpFile(readLong(submitted, "$.data.fileId"), answer);
+    }
+
+    private void assertBackedUpFile(long fileId, byte[] expected) {
+        String key = jdbc.queryForObject("SELECT storage_key FROM stored_files WHERE id = ?", String.class, fileId);
+        Path file = storageRoot.resolve(key).normalize();
+        assertThat(file).as("上传文件应存入 spm.storage-root").isRegularFile().startsWith(storageRoot).hasBinaryContent(expected);
+    }
 
     @Test
     void submitFile_validFileIsStoredAndDownloadable_emptyFileRejectedWithoutRecord() throws Exception {

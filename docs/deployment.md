@@ -15,7 +15,7 @@
 | SPM_DB_HOST、SPM_DB_PORT、SPM_DB_NAME | 默认 `127.0.0.1`、`3306`、`spm` |
 | SPM_DB_USER、SPM_DB_PASSWORD | 由运行环境安全注入数据库账号和密码 |
 | SPM_ADMIN_LOGIN、SPM_ADMIN_PASSWORD | 登录名默认 `admin`。空库首次启动必须设置独立密码，至少 8 位 |
-| SPM_STORAGE_ROOT | 指向持久化上传目录，建议绝对路径。头像文件存放在其下的 `accounts/avatars` |
+| SPM_STORAGE_ROOT | 指向持久化上传目录，建议使用绝对路径。头像、作业附件和学生提交分别存入 `accounts/avatars`、`assignments` 和 `submissions`。如旧版作业文件在其他目录，上线前按原相对路径复制到这里并核对下载。 |
 | SERVER_PORT、SPM_HTTPS | 应用默认只监听 `127.0.0.1:8080`。默认 Cookie 要求 HTTPS。仅在本机回环 HTTP 测试时设 `SPM_HTTPS=false` |
 
 ## 接入已有 HTTPS 站点
