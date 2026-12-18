@@ -1,3 +1,5 @@
+import { initialCourse, studyUrl } from './course-url.mjs';
+
 const $ = (id) => document.getElementById(id);
 const labels = {
   SINGLE: '单选题',
@@ -107,7 +109,7 @@ async function leave(view) {
     clearTimeout(saveTimer);
     paper = null;
     $('workspace').replaceChildren();
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', studyUrl(location.href, $('course').value));
     message('');
     show(view);
   } finally {
@@ -120,6 +122,7 @@ async function loadQuizzes() {
   const list = $('quiz-list');
   list.replaceChildren(el('p', '正在读取测验…', 'muted'));
   const courseId = $('course').value;
+  history.replaceState(null, '', studyUrl(location.href, courseId));
   if (!courseId) {
     list.replaceChildren(el('p', '你还没有加入课程，请联系任课教师。', 'empty'));
     return;
@@ -242,7 +245,7 @@ async function openPaper(id) {
   savedVersion = 0;
   show('paper');
   message('');
-  history.replaceState(null, '', '#attempt=' + id);
+  history.replaceState(null, '', studyUrl(location.href, $('course').value, id));
   const root = $('workspace');
   root.replaceChildren();
   const readonly = data.status !== 'DRAFT' || data.courseArchived;
@@ -464,7 +467,7 @@ async function refreshSession() {
   if (csrf === session.csrfToken) return;
   if (csrf) {
     showLogin('登录账号已切换');
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + location.search);
   }
   message('');
   const courses = await api('/me/attempts/courses');
@@ -479,13 +482,20 @@ async function refreshSession() {
     option.value = course.id;
     $('course').append(option);
   });
+  $('course').value = initialCourse(courses, location.href);
   const restore = /^#attempt=([1-9]\d*)$/.exec(location.hash);
-  if (!restore) return loadQuizzes();
+  if (!restore) {
+    const requested = new URLSearchParams(location.search).get('courseId');
+    await loadQuizzes();
+    if (requested && $('course').value && requested !== $('course').value) {
+      message('当前账号无法查看链接中的课程，已显示你加入的第一门课程。');
+    }
+    return;
+  }
   try {
     await openPaper(restore[1]);
   } catch (error) {
     if (error.status !== 404 && error.status !== 400) throw error;
-    history.replaceState(null, '', location.pathname);
     await loadQuizzes();
     message('该答卷不可用，请从你的测验列表中选择。', true);
   }

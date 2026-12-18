@@ -16,4 +16,7 @@ class AttemptPageController {
 
     @GetMapping(value = "/attempts/study.js", produces = "text/javascript;charset=UTF-8")
     Resource script() { return new ClassPathResource("static/attempts/study.js"); }
+
+    @GetMapping(value = "/attempts/course-url.mjs", produces = "text/javascript;charset=UTF-8")
+    Resource courseUrl() { return new ClassPathResource("static/attempts/course-url.mjs"); }
 }
