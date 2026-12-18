@@ -106,6 +106,7 @@ class AttemptWorkflowTest {
                 .andExpect(jsonPath("$..correct_answer").doesNotExist())
                 .andExpect(jsonPath("$..score").doesNotExist());
         http.perform(read("/api/v1/me/attempts/5001/paper")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.courseId").value(1001))
                 .andExpect(jsonPath("$.data.objectiveScore").value(30))
                 .andExpect(jsonPath("$.data.questions[1].answerText").value("FALSE"))
                 .andExpect(jsonPath("$..correctAnswer").doesNotExist());

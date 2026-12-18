@@ -24,7 +24,7 @@ public final class AttemptModels {
     public record Receipt(long id, long quizId, String status, int attemptNo,
                           Instant submittedAt, @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal objectiveScore,
                           boolean pendingManualGrading) {}
-    public record Detail(long id, long quizId, String title, String status, int attemptNo,
+    public record Detail(long id, long quizId, long courseId, String title, String status, int attemptNo,
                          Instant submittedAt, @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal objectiveScore,
                          boolean pendingManualGrading,
                          boolean courseArchived, List<Question> questions) {}

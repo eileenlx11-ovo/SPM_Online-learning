@@ -70,8 +70,8 @@ public class AttemptService {
         var attempt = ownAttempt(attemptId, access.student());
         var quiz = repo.quiz(attempt.quizId());
         var receipt = receipt(attempt);
-        return new Detail(attempt.id(), attempt.quizId(), quiz.title(), attempt.status(), attempt.attemptNo(),
-                attempt.submittedAt(), receipt.objectiveScore(), receipt.pendingManualGrading(),
+        return new Detail(attempt.id(), attempt.quizId(), quiz.courseId(), quiz.title(), attempt.status(),
+                attempt.attemptNo(), attempt.submittedAt(), receipt.objectiveScore(), receipt.pendingManualGrading(),
                 "ARCHIVED".equals(quiz.courseStatus()),
                 repo.items(attempt.quizId(), attempt.id()).stream().map(this::question).toList());
     }

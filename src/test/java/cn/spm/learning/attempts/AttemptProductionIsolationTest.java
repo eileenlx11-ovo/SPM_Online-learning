@@ -29,13 +29,23 @@ class AttemptProductionIsolationTest {
                     .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         }
         http.perform(post("/api/v1/quizzes/3001/attempts")).andExpect(status().isUnauthorized());
-        http.perform(get("/attempts/study.html?courseId=1002")).andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith("text/html"));
+        for (String page : new String[]{"study.html", "index.html"}) {
+            http.perform(get("/attempts/" + page + "?courseId=1002")).andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith("text/html"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("./study.js")));
+        }
         http.perform(get("/attempts/course-url.mjs")).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/javascript"));
         String home = http.perform(get("/")).andExpect(status().is3xxRedirection())
                 .andReturn().getResponse().getRedirectedUrl();
         http.perform(get(home)).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"));
+    }
+
+    @Test void returnsToSelectedCourseWhenCourseHomeIsAvailable() throws Exception {
+        String target = getClass().getResource("/static/announcements/index.html") == null
+                ? "/" : "/announcements/index.html?courseId=1002";
+        http.perform(get("/attempts/home?courseId=1002"))
+                .andExpect(status().isFound()).andExpect(redirectedUrl(target));
     }
 }

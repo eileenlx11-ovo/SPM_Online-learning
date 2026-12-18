@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialCourse, studyUrl } from '../src/main/resources/static/attempts/course-url.mjs';
+import { initialCourse, matchesCourse, studyUrl } from '../src/main/resources/static/attempts/course-url.mjs';
 
 const courses = [{ id: 1001 }, { id: 1002 }];
 const entry = 'https://example.org/attempts/study.html?courseId=1002';
@@ -20,4 +20,13 @@ test('切换课程、恢复答卷和返回列表时，地址始终保留所选�
   assert.equal(list.hash, '');
   assert.equal(initialCourse(courses, list), '1001');
   assert.equal(studyUrl(list, '').search, '');
+});
+
+test('链接指定课程时只恢复该课答卷，旧链接按答卷所属课程恢复', () => {
+  const mismatched = entry + '#attempt=5001';
+  assert.equal(matchesCourse(mismatched, 1001), false);
+  assert.equal(matchesCourse(mismatched, 1002), true);
+  const legacy = entry.split('?')[0] + '#attempt=5001';
+  assert.equal(matchesCourse(legacy, 1002), true);
+  assert.equal(studyUrl(legacy, '1002', 5001).href, mismatched);
 });

@@ -1,6 +1,6 @@
 # G · 答卷与错题复测记录
 
-2026-12-17 在个人分支 `feat/g-attempts` 上组合 G 版本 `edd2aed`、主分支 `a0b25f0` 和本次会话及归档适配进行自测。环境为 Windows、JDK 21.0.9、Maven 3.9.9、H2 MySQL 模式。H 负责独立复测，测试站结论待填写。
+2026-12-18 在个人分支 `feat/g-attempts` 的 `ad08ecc` 上补充课程跳转修复。环境为 Windows、JDK 21.0.9、Maven 3.9.9、H2 MySQL 模式。H 负责独立复测，测试站结论待填写。
 
 ## 如何演练
 
@@ -19,11 +19,19 @@
 | 1.2.4.1 | 在独立测试库验证成绩发布前后，再用甲乙两个账号打开「我的错题」 | 发布前为空。发布后甲只见判断题 4002，乙为空。简答题不归集。 |
 | 1.2.4.2 | 在「我的错题」先空答，再选错误、正确并分别检查 | 空答有提示，后两次分别反馈答错、答对。练习次数递增，甲的原答案仍为 FALSE，原总分仍为 70，原交卷次数仍为 1。 |
 
+## 课程跳转复测（1.2.3.1、1.2.3.3、1.2.3.4）
+
+本机临时合入 C 的 `cb06cf8` 和 E 的 `236f386`，用独立 MySQL 8.0.45 和学生甲登录浏览器。在样例数据之外，给 1002 加了一份限交一次的判断题测试卷。
+
+- 从 1002 的帮助中心分别点「学生交卷」和「交卷异常」中的答卷链接，均进入「项目管理实践」。旧入口 `/attempts/index.html?courseId=1002` 也能打开。
+- 保存 1002 的草稿，用仅含 `#attempt=答卷编号` 的旧链接重开，恢复原课程和答案。刷新后交卷，返回列表显示已提交 1 / 1 次。切换课程后，「返回首页」和站点名称都能回到当前课程首页。
+- 学生甲打开 `/attempts/study.html?courseId=1002#attempt=5001`，页面提示答卷与课程不符并显示 1002 列表。将编号换成学生乙的 5002，提示答卷不可用。
+
 ## 测试与交接
 
-- 在仓库根目录执行 `.\mvnw.cmd -B -ntp verify` 或 IDEA 的 Maven verify，再执行 `python tests/test_wbs.py`。本机使用 Maven 3.9.9 离线执行 verify，共 55 项通过，其中 G 模块 18 项，WBS 检查通过。测试报告见 `target/surefire-reports`。
-- [流程测试](AttemptWorkflowTest.java) 使用真实登录会话验证学生隔离、退出、停用、令牌校验、课程归档、判分和简答分覆盖。[环境测试](AttemptProductionIsolationTest.java) 用独立 H2 验证 mysql 配置下访客访问返回 401，首页跳转至课程目录。
-- [并发测试](AttemptConcurrencyTest.java) 验证同一账号重试和 50 个学生分别登录后同时交卷。MockMvc 本次交卷 50/50 返回 200，平均 34.68 ms，核对 50 份答卷与 150 条答案。Maven 输出可搜索 `quiz=7002`。A、G 在测试站另测首页、登录、课件列表和交卷的端到端并发。
+- 在仓库根目录执行 `.\mvnw.cmd -B -ntp verify` 或 IDEA 的 Maven verify，再执行 `python tests/test_wbs.py` 和 `node --test tests/attempts-course.test.mjs`。本机使用 Maven 3.9.9 离线验证 G 分支，共 56 项通过，其中 G 模块 19 项。WBS 检查和 3 项课程链接测试通过。测试报告见 `target/surefire-reports`。
+- [流程测试](AttemptWorkflowTest.java) 使用真实登录会话验证学生隔离、退出、停用、令牌校验、课程归档、判分和简答分覆盖。[环境测试](AttemptProductionIsolationTest.java) 用独立 H2 验证 mysql 配置下访客访问返回 401，跟随首页跳转核对 HTML。接入 C 后返回所选课程首页，单独运行 G 时返回站点根路径。
+- [并发测试](AttemptConcurrencyTest.java) 验证同一账号重试和 50 个学生分别登录后同时交卷。MockMvc 本次交卷 50/50 返回 200，平均 22.76 ms，核对 50 份答卷与 150 条答案。Maven 输出可搜索 `quiz=7002`。A、G 在测试站另测首页、登录、课件列表和交卷的端到端并发。
 - B 提供 `GET /api/v1/auth/session`。页面读取账号和令牌，写请求携带 `X-CSRF-Token`，服务端用 `CurrentUser` 校验身份与令牌。A 的 `SubmissionGuard` 在创建、暂存及交卷事务中检查课程归档。归档后新建、暂存和交卷返回 409，已交卷重试仍返回原回执。
 - F 可调用 `AttemptService.submittedForReview(quizId)` 读取已交卷，按 `SUBMITTED` 筛选待批记录。教师接口校验会话和令牌后调用 `gradeShortAnswer(attemptId, questionId, score, feedback)`，同一事务保存评分、评语并按答卷编号记录 `UPDATE / GRADE`。客观题按发布的 `quiz_questions` 快照判分。
 - H 按 `attempt_id` 汇总 `answers.score`。各题均已评分才进入 `GRADED`。H 写入 `grade_publications` 后，学生下次打开错题本时自动归集。教师发卷、批改和成绩发布全流程待 F、H 联合复测。

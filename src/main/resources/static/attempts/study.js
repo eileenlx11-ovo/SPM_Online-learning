@@ -1,4 +1,4 @@
-import { initialCourse, studyUrl } from './course-url.mjs';
+import { initialCourse, matchesCourse, studyUrl } from './course-url.mjs';
 
 const $ = (id) => document.getElementById(id);
 const labels = {
@@ -28,6 +28,16 @@ function message(text, error = false) {
   $('message').className = error ? 'error' : '';
   $('message').hidden = !text;
 }
+function updateHomeLinks(courseId) {
+  const home = /^[1-9]\d*$/.test(courseId) ? '/attempts/home?courseId=' + courseId : '/';
+  $('home-link').href = home;
+  document.querySelector('.brand').href = home;
+}
+function updateLocation(attemptId) {
+  const courseId = $('course').value;
+  history.replaceState(null, '', studyUrl(location.href, courseId, attemptId));
+  updateHomeLinks(courseId);
+}
 function showLogin(title) {
   clearTimeout(saveTimer);
   message('');
@@ -35,6 +45,7 @@ function showLogin(title) {
   paper = null;
   $('submit-dialog').close('cancel');
   $('account-link').textContent = '账号与个人中心';
+  updateHomeLinks(new URLSearchParams(location.search).get('courseId'));
   $('study-nav').hidden = true;
   $('login-title').textContent = title;
   $('login-panel').hidden = false;
@@ -109,7 +120,7 @@ async function leave(view) {
     clearTimeout(saveTimer);
     paper = null;
     $('workspace').replaceChildren();
-    history.replaceState(null, '', studyUrl(location.href, $('course').value));
+    updateLocation();
     message('');
     show(view);
   } finally {
@@ -122,7 +133,7 @@ async function loadQuizzes() {
   const list = $('quiz-list');
   list.replaceChildren(el('p', '正在读取测验…', 'muted'));
   const courseId = $('course').value;
-  history.replaceState(null, '', studyUrl(location.href, courseId));
+  updateLocation();
   if (!courseId) {
     list.replaceChildren(el('p', '你还没有加入课程，请联系任课教师。', 'empty'));
     return;
@@ -159,6 +170,7 @@ async function loadQuizzes() {
 }
 async function requirements(quiz) {
   const data = await api('/me/quizzes/' + quiz.id + '/requirements');
+  if (String(data.courseId) !== $('course').value) return;
   show('paper');
   $('workspace').replaceChildren();
   const back = button('← 返回测验列表', async () => {
@@ -238,14 +250,22 @@ function answerFields(question, group, disabled) {
   return fieldset;
 }
 async function openPaper(id) {
+  const selected = $('course').value;
   const data = await api('/me/attempts/' + id + '/paper');
+  if (selected !== $('course').value) return;
+  if (!matchesCourse(location.href, data.courseId)) {
+    await loadQuizzes();
+    message('该答卷不属于当前课程，请从本课程的测验列表中选择。', true);
+    return;
+  }
+  $('course').value = String(data.courseId);
   clearTimeout(saveTimer);
   paper = data;
   version = 0;
   savedVersion = 0;
   show('paper');
   message('');
-  history.replaceState(null, '', studyUrl(location.href, $('course').value, id));
+  updateLocation(id);
   const root = $('workspace');
   root.replaceChildren();
   const readonly = data.status !== 'DRAFT' || data.courseArchived;
