@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>答卷与错题 · 在线学习</title>
+    <link rel="stylesheet" href="./study.css" />
+    <script type="module" src="./study.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">SPM <span>在线学习</span></a>
+      <a id="account-link" href="/accounts/index.html" class="text-link">账号与个人中心</a>
+    </header>
+    <main>
+      <div class="heading">
+        <h1>答卷与错题</h1>
+        <a href="/" class="text-link" id="home-link">返回首页 ↗</a>
+      </div>
+      <section class="card" id="login-panel" hidden>
+        <h2 id="login-title">请先登录学生账号</h2>
+        <p class="muted">登录后回到本页，即可查看测验、继续作答和练习错题。</p>
+        <div class="actions">
+          <a href="/accounts/index.html" target="_blank" rel="noopener">前往账号页登录 ↗</a>
+          <button id="check-session" class="secondary">我已登录，继续</button>
+        </div>
+      </section>
+      <nav id="study-nav" aria-label="学习导航" hidden>
+        <button id="quiz-tab" class="tab active" aria-current="page">课程测验</button>
+        <button id="wrong-tab" class="tab">我的错题</button>
+      </nav>
+      <p id="message" role="status" aria-live="polite" hidden></p>
+      <section id="quiz-section" aria-label="课程测验" hidden>
+        <div class="toolbar">
+          <label for="course">当前课程</label>
+          <select id="course">
+            <option value="">正在读取课程…</option>
+          </select>
+          <button id="refresh" class="secondary">刷新列表</button>
+        </div>
+        <div id="quiz-list" class="quiz-grid"></div>
+      </section>
+      <section id="workspace" hidden aria-label="测验作答"></section>
+      <section id="wrong-section" hidden aria-label="我的错题">
+        <div class="section-heading">
+          <p class="muted">成绩发布后自动收录客观错题。练习不影响原成绩和交卷次数。</p>
+          <button id="refresh-wrong" class="secondary">刷新错题</button>
+        </div>
+        <div id="wrong-list"></div>
+      </section>
+    </main>
+    <dialog id="submit-dialog" aria-labelledby="submit-title">
+      <form method="dialog">
+        <p class="eyebrow">提交确认</p>
+        <h2 id="submit-title">准备好交卷了吗？</h2>
+        <p id="submit-summary"></p>
+        <p class="muted">交卷后无法修改。未作答的客观题按零分计算，简答题由教师批改。</p>
+        <div class="actions">
+          <button value="cancel" class="secondary">继续检查</button>
+          <button value="submit">确认交卷</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
