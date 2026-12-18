@@ -3,87 +3,89 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>账号与个人中心 · SPM 在线学习</title>
+  <title>个人中心 · SPM 在线学习</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
   <div class="wrap bar">
-    <div class="brand">账号与个人中心 <span>SPM · B</span></div>
-    <a href="/platform/index.html">返回课程目录</a>
+    <div class="brand">个人中心 <span>SPM · B</span></div>
+    <nav class="nav">
+      <a href="login.html">登录</a>
+      <a href="register.html">注册</a>
+      <a href="/platform/index.html">返回课程目录</a>
+    </nav>
   </div>
 </header>
 
 <main class="wrap">
-  <h1>登录、审核与个人资料</h1>
-  <p class="intro">学生和教师注册后需等待管理员审核。登录后可修改资料和密码。</p>
+  <!-- 未登录：引导去登录，不再展示空表单和 JSON 报错 -->
+  <section id="guest" class="card guest" hidden>
+    <h1>个人中心</h1>
+    <p class="intro">登录后可以查看和修改自己的资料。</p>
+    <a class="primary btn-link" href="login.html">去登录</a>
+    <a class="btn-link" href="register.html">注册账号</a>
+  </section>
 
-  <div class="grid">
-    <section class="card">
-      <h2>当前身份</h2>
-      <button class="primary" data-action="refresh-me">刷新 /me</button>
-      <pre id="me-view" class="view">尚未读取</pre>
-    </section>
+  <!-- 已登录：身份、资料、密码、头像 -->
+  <div id="member" hidden>
+    <h1>个人中心</h1>
 
-    <section class="card">
-      <h2>注册申请</h2>
-      <label>登录名<input id="reg-login"></label>
-      <label>姓名<input id="reg-name"></label>
-      <label>角色<select id="reg-role"><option>STUDENT</option><option>TEACHER</option></select></label>
-      <label>密码<input id="reg-pass" type="password"></label>
-      <button data-action="register">提交申请</button>
-      <pre class="out" id="reg-out"></pre>
-    </section>
-
-    <section class="card">
-      <h2>登录 / 退出</h2>
-      <label>登录名<input id="login-name"></label>
-      <label>密码<input id="login-pass" type="password"></label>
-      <div class="row">
-        <button class="primary" data-action="login">登录</button>
-        <button data-action="logout">退出</button>
-      </div>
-      <pre class="out" id="auth-out"></pre>
-    </section>
-
-    <section class="section--wide">
-      <h2>个人中心</h2>
-      <div class="cols">
-        <div>
-          <h3>修改资料</h3>
-          <label>新姓名<input id="profile-name" placeholder="新的显示名称"></label>
-          <button data-action="profile">保存资料</button>
-        </div>
-        <div>
-          <h3>修改密码</h3>
-          <label>原密码<input id="pwd-old" type="password"></label>
-          <label>新密码<input id="pwd-new" type="password"></label>
-          <button data-action="password">更新密码</button>
-        </div>
-        <div>
-          <h3>更换头像</h3>
-          <label>选择图片<input id="avatar-file" type="file" accept="image/jpeg,image/png,image/gif,image/bmp"></label>
-          <button data-action="avatar">上传头像</button>
-          <img id="avatar-view" alt="当前头像" hidden>
+    <section class="card identity">
+      <div class="identity-main">
+        <img id="avatar-view" alt="头像" hidden>
+        <div class="identity-text">
+          <h2 id="display-name">—</h2>
+          <p id="identity-meta" class="intro"></p>
         </div>
       </div>
-      <pre class="out" id="me-out"></pre>
+      <button data-action="logout" class="quiet">退出登录</button>
     </section>
 
-    <section id="administration" class="section--wide" hidden>
+    <div class="grid">
+      <section class="card">
+        <h2>修改资料</h2>
+        <label>显示名称<input id="profile-name" placeholder="新的显示名称"></label>
+        <button data-action="profile" class="primary">保存资料</button>
+      </section>
+
+      <section class="card">
+        <h2>修改密码</h2>
+        <label>原密码<input id="pwd-old" type="password"></label>
+        <label>新密码<input id="pwd-new" type="password"></label>
+        <button data-action="password" class="primary">更新密码</button>
+      </section>
+
+      <section class="card">
+        <h2>更换头像</h2>
+        <label>选择图片<input id="avatar-file" type="file" accept="image/jpeg,image/png,image/gif,image/bmp"></label>
+        <button data-action="avatar">上传头像</button>
+      </section>
+    </div>
+
+    <!-- 仅管理员可见 -->
+    <section id="administration" class="card" hidden>
       <h2>账号管理</h2>
+      <p class="intro">查看账号状态、审核注册、启停账号或重置密码。</p>
       <div class="row">
         <button data-action="list-users">查看账号状态</button>
         <input id="target-id" type="number" placeholder="账号编号">
+      </div>
+      <div class="row admin-actions">
         <button data-action="approve">通过审核</button>
         <button data-action="reject">驳回</button>
         <button data-action="disable">禁用</button>
         <button data-action="enable">启用</button>
         <button data-action="reset">重置密码</button>
       </div>
-      <pre class="out" id="admin-out"></pre>
+      <div id="user-list" class="user-list"></div>
     </section>
   </div>
-  <script src="./app.js"></script>
+
+  <p id="page-notice" class="notice" role="status"></p>
+</main>
+
+<script src="common.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
