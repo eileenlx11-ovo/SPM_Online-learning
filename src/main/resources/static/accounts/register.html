@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>注册申请 · SPM 在线学习</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+  <main class="auth-card">
+    <div class="auth-logo">SPM <span>在线学习</span></div>
+    <h1>注册申请</h1>
+    <p class="intro">学生和教师提交申请后，需要管理员审核通过才能登录。</p>
+
+    <form id="register-form" novalidate>
+      <label>登录名<input id="reg-login" placeholder="学号或工号"></label>
+      <label>姓名<input id="reg-name" placeholder="真实姓名"></label>
+      <label>角色
+        <select id="reg-role">
+          <option value="STUDENT">学生</option>
+          <option value="TEACHER">教师</option>
+        </select>
+      </label>
+      <label>密码<input id="reg-pass" type="password" placeholder="设置密码"></label>
+      <button type="submit" class="primary full">提交申请</button>
+    </form>
+
+    <p id="register-notice" class="notice" role="status"></p>
+
+    <div class="auth-foot">
+      <a href="login.html">已有账号？去登录</a>
+      <a href="/platform/index.html">返回课程目录</a>
+    </div>
+  </main>
+  <script src="common.js"></script>
+  <script src="register.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · SPM 在线学习</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+  <main class="auth-card">
+    <div class="auth-logo">SPM <span>在线学习</span></div>
+    <h1>登录</h1>
+    <p class="intro">使用已审核的学号或工号登录。</p>
+
+    <form id="login-form" novalidate>
+      <label>登录名<input id="login-name" autocomplete="username" placeholder="学号或工号"></label>
+      <label>密码<input id="login-pass" type="password" autocomplete="current-password" placeholder="密码"></label>
+      <button type="submit" class="primary full">登录</button>
+    </form>
+
+    <p id="login-notice" class="notice" role="status"></p>
+
+    <div class="auth-foot">
+      <a href="register.html">没有账号？注册申请</a>
+      <a href="/platform/index.html">返回课程目录</a>
+    </div>
+  </main>
+  <script src="common.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>
