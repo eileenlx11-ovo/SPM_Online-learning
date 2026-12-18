@@ -16,7 +16,7 @@ class PlatformHome {
     static class Site {
         @GetMapping("/")
         String home() {
-            return "redirect:/platform/index.html";
+            return "redirect:/announcements/index.html";
         }
     }
 }

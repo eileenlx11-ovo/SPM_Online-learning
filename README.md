@@ -17,13 +17,13 @@
 
 访客没有学生身份。需要查看样例成绩时，管理员在「账号与个人中心」重置学生甲（编号 101）的密码，退出后用 `demo-a` 和新密码登录。默认本机数据重启后还原。下表为各模块的读取入口，其他岗位的写入能力以各自合并请求为准。
 
-**持久化运行**　见 [MySQL 部署、备份及恢复](docs/deployment.md)。MySQL 根路径进入课程目录，不载入联调页、样例账号或本地初始化接口。
+**持久化运行**　见 [MySQL 部署、备份及恢复](docs/deployment.md)。MySQL 根路径进入课程首页，课程目录仍可从 `/platform/` 打开。该环境不载入联调页、样例账号或本地初始化接口。
 
 | 负责人 | Java 模块 | 页面模块 | 本地 GET 示例，统一加 `/api/v1` |
 | --- | --- | --- | --- |
 | A · 课程管理与部署 | [platform](src/main/java/cn/spm/learning/platform) | [页面入口](src/main/resources/static/platform/index.html) | `/courses/1001` |
 | B · 账号与个人中心 | [accounts](src/main/java/cn/spm/learning/accounts) | [页面入口](src/main/resources/static/accounts/index.html) | `/me` |
-| C · 首页与公告 | [announcements](src/main/java/cn/spm/learning/announcements) | [页面入口](src/main/resources/static/announcements/index.js) | `/courses/1001/announcements` |
+| C · 首页与公告 | [announcements](src/main/java/cn/spm/learning/announcements) | [页面入口](src/main/resources/static/announcements/index.html) | `/courses/1001/announcements` |
 | D · 课件与学习进度 | [materials](src/main/java/cn/spm/learning/materials) | [页面入口](src/main/resources/static/materials/index.js) | `/chapters/1101/materials` |
 | E · 作业与批改 | [assignments](src/main/java/cn/spm/learning/assignments) | [页面入口](src/main/resources/static/assignments/index.js) | `/assignments/2001` |
 | F · 出卷与阅卷 | [quizzes](src/main/java/cn/spm/learning/quizzes) | [页面入口](src/main/resources/static/quizzes/index.js) | `/quizzes/3001` |
