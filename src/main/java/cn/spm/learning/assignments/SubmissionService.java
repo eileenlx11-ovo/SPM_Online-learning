@@ -43,8 +43,8 @@ class SubmissionService implements AssignmentGradeReader {
         this.audit = audit;
     }
 
-    /** 评分请求体：score 必填且不超过满分，feedback 为教师评语原文。 */
-    record GradeRequest(BigDecimal score, String feedback) {}
+    /** 评分请求体：fileId 为教师打开的文件，score 必填且不超过满分，feedback 为教师评语原文。 */
+    record GradeRequest(BigDecimal score, String feedback, Long fileId) {}
 
     /**
      * 提交（或截止前覆盖提交）作业文件。
@@ -78,7 +78,8 @@ class SubmissionService implements AssignmentGradeReader {
             if (content.length > UploadRules.MAX_SIZE) {
                 throw ApiException.invalid("文件不能超过 30 MB");
             }
-            StoredFileInfo info = files.store(actor.id(), name, UploadRules.contentType(contentType), content, "SUBMISSION");
+            StoredFileInfo info = files.store(actor.id(), name, UploadRules.contentType(contentType), content,
+                    StoredFileGateway.Purpose.SUBMISSION, assignment.courseId());
             newFile = requireFile(info.fileId());
             createdNewFile = true;
         } else {
@@ -89,6 +90,9 @@ class SubmissionService implements AssignmentGradeReader {
                     .orElseThrow(() -> ApiException.invalid("提交的文件不存在，请重新上传"));
             if (newFile.uploadedBy() != actor.id()) {
                 throw ApiException.invalid("只能提交本人上传的文件");
+            }
+            if (!files.belongsTo(newFile, StoredFileGateway.Purpose.SUBMISSION, assignment.courseId())) {
+                throw ApiException.invalid("请为当前课程重新上传提交文件");
             }
             if (newFile.sizeBytes() <= 0) {
                 throw ApiException.invalid("文件内容为空，无法提交");
@@ -143,7 +147,7 @@ class SubmissionService implements AssignmentGradeReader {
             throw ApiException.forbidden("只有学生可以查看本人的提交记录");
         }
         if (courseId != null) {
-            access.requireCourse(courseId);
+            access.requireStudentInCourse(courseId, actor);
         }
         return repo.listSubmissionsByStudent(actor.id(), courseId).stream().map(this::toView).toList();
     }
@@ -250,9 +254,14 @@ class SubmissionService implements AssignmentGradeReader {
                 feedback = null;
             }
         }
-        repo.updateGrade(submissionId, score, feedback);
+        if (request.fileId() == null || request.fileId() <= 0) {
+            throw ApiException.invalid("请指定批改时查看的文件编号");
+        }
+        if (repo.updateGrade(submissionId, request.fileId(), score, feedback) != 1) {
+            throw ApiException.conflict("学生已重新提交，请刷新列表，下载最新文件后重新批改");
+        }
         // 内容操作日志（WBS 1.4.3.5）：评分与评语的修改记录到对应提交
-        audit.record(actor.id(), AuditLog.Action.UPDATE, AuditLog.Target.GRADE, submissionId, true);
+        audit.record(actor.id(), AuditLog.Action.UPDATE, AuditLog.Target.ASSIGNMENT_GRADE, submissionId, true);
         return toGrade(repo.findSubmission(submissionId)
                 .orElseThrow(() -> new IllegalStateException("评分保存失败")));
     }
@@ -301,6 +310,7 @@ class SubmissionService implements AssignmentGradeReader {
             if (row.studentId() != actor.id()) {
                 throw ApiException.notFound("提交记录不存在");
             }
+            access.requireStudentInCourse(row.courseId(), actor);
             return;
         }
         if ("TEACHER".equals(actor.role())) {

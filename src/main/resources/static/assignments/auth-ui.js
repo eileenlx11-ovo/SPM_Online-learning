@@ -18,6 +18,7 @@ export async function initAuthUI(container, onChange) {
       <button type="button" class="btn small" id="loginButton">登录</button>
       <button type="button" class="btn small ghost hidden" id="logoutButton">退出登录</button>
     </div>`;
+  const sessionEvents = typeof BroadcastChannel === "function" ? new BroadcastChannel("spm-session") : null;
   const textEl = container.querySelector("#accountText");
   const loginButton = container.querySelector("#loginButton");
   const logoutButton = container.querySelector("#logoutButton");
@@ -80,6 +81,7 @@ export async function initAuthUI(container, onChange) {
     logoutButton.disabled = true;
     try {
       await logout();
+      sessionEvents?.postMessage("changed");
     } catch (error) {
       // 会话已失效时也按退出处理，保证页面状态与服务器一致
       if (error?.status !== 401) {
@@ -101,6 +103,8 @@ export async function initAuthUI(container, onChange) {
     setLoginMessage("正在登录…");
     try {
       await login(loginName, password);
+      sessionEvents?.postMessage("changed");
+      form.reset();
       dialog.close();
       render();
       if (onChange) onChange();
@@ -111,7 +115,18 @@ export async function initAuthUI(container, onChange) {
     }
   });
 
+  async function refreshIdentity() {
+    if (await loadSession()) {
+      form.reset();
+      render();
+      onChange?.();
+    }
+  }
+
   await loadSession();
   render();
+  window.addEventListener("focus", refreshIdentity);
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshIdentity(); });
+  sessionEvents?.addEventListener("message", refreshIdentity);
   return { render };
 }

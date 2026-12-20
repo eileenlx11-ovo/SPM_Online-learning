@@ -1,6 +1,6 @@
 // 学生端页面逻辑：作业列表、提交/覆盖提交、我的提交记录与教师评语。
 import {
-  api, download, esc, formatTime, formatScore, formatBytes,
+  api, bindCourse, download, esc, formatTime, formatScore, formatBytes,
   explainError, submissionStatusLabel
 } from "/assignments/api.js";
 import { initAuthUI } from "/assignments/auth-ui.js";
@@ -29,23 +29,27 @@ function clearMessage() {
   setMessage("");
 }
 
-function currentCourseId() {
-  const value = Number(courseInput.value);
-  return Number.isInteger(value) && value > 0 ? value : 1001;
-}
+const currentCourseId = bindCourse(courseInput);
+let loadVersion = 0;
 
 async function load() {
   setMessage("正在加载…");
+  const version = ++loadVersion;
+  listEl.replaceChildren();
+  recordsEl.replaceChildren();
   const courseId = currentCourseId();
+  if (!courseId) return setMessage("请填写有效的课程编号。", "error");
   try {
     const [assignments, records] = await Promise.all([
       api(`/api/v1/courses/${courseId}/assignments`),
       api(`/api/v1/me/submissions?courseId=${courseId}`)
     ]);
+    if (version !== loadVersion) return;
     renderAssignments(assignments);
     renderRecords(records);
     setMessage(`已加载 ${assignments.length} 项已发布作业、${records.length} 条提交记录。`, "ok");
   } catch (error) {
+    if (version !== loadVersion) return;
     const hint = explainError(error);
     listEl.innerHTML = `<p class="empty">${esc(hint)}</p>`;
     recordsEl.innerHTML = `<p class="empty">${esc(hint)}</p>`;

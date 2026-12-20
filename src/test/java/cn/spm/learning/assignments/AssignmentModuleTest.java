@@ -84,6 +84,50 @@ class AssignmentModuleTest {
         accounts.put(STUDENT_OUTSIDER, loginAccount(104L, "demo-student-4", "未选课学生", "STUDENT", "ACTIVE"));
     }
 
+    @Test
+    void gradeRequiresTheFileOpenedByTheTeacher() throws Exception {
+        long id = createOk("重交", "附件", future(), "100", null, "PUBLISHED");
+        var old = submitRaw(STUDENT_A, id, "first.txt", new byte[]{65});
+        long submission = readLong(old, "$.data.id");
+        var next = submitRaw(STUDENT_A, id, "second.txt", new byte[]{66});
+        assertThat(readLong(next, "$.data.id")).isEqualTo(submission);
+        long oldFile = readLong(old, "$.data.fileId");
+        expectGradeRejected(submission, json(Map.of("score", 85, "fileId", oldFile)), 409);
+        expectGradeRejected(submission, "{\"score\":85}", 400);
+        assertThat(jdbc.queryForObject("SELECT score FROM submissions WHERE id = ?", Integer.class, submission)).isNull();
+        mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submission))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("score", 81.01, "fileId", readLong(next, "$.data.fileId")))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.score").value(81.01));
+    }
+
+    @Test
+    void attachmentIsBoundToUploadCourse() throws Exception {
+        long file = uploadAttachment(TEACHER, 1002, "brief.txt", new byte[]{65});
+        expectBadRequest(createRequestBody("跨课附件", "作业", future(), "100", file, "PUBLISHED"));
+    }
+
+    @Test
+    void deadlineMustFitMysqlTimestamp() throws Exception {
+        for (String timestamp : List.of("2040-01-01T00:00:00Z", "1970-01-01T00:00:00Z")) {
+            expectBadRequest(createRequestBody("时间", "作业", Instant.parse(timestamp), "100", null, "DRAFT"));
+        }
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void formerStudentCannotReadSubmissionOrNewFeedback() throws Exception {
+        long id = createOk("退课", "附件", future(), "100", null, "PUBLISHED");
+        long submission = readLong(submitRaw(STUDENT_A, id, "mine.txt", new byte[]{65}), "$.data.id");
+        jdbc.update("DELETE FROM course_members WHERE course_id = ? AND user_id = 101", COURSE);
+        jdbc.update("UPDATE submissions SET score = 80, feedback = '退课后' WHERE id = ?", submission);
+        assertThat(findById(listJson(STUDENT_A, "/api/v1/me/submissions"), submission)).isNull();
+        mock.perform(as(STUDENT_A, get("/api/v1/me/submissions?courseId=1001"))).andExpect(status().isForbidden());
+        for (String suffix : List.of("", "/file", "/grade")) {
+            mock.perform(as(STUDENT_A, get("/api/v1/submissions/" + submission + suffix))).andExpect(status().isForbidden());
+        }
+    }
+
     // ---------- 1.2.2.1 查看作业 ----------
 
     @Test
@@ -436,6 +480,7 @@ class AssignmentModuleTest {
         // 教师保存评分与评语后，对应学生看到原文与分数
         String feedback = "思路清楚，请补充各工作包的验收标准。";
         Map<String, Object> grade = new LinkedHashMap<>();
+        grade.put("fileId", aRow.get("fileId"));
         grade.put("score", new java.math.BigDecimal("86.5"));
         grade.put("feedback", feedback);
         MvcResult graded = mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", aSubmission))
@@ -517,6 +562,8 @@ class AssignmentModuleTest {
 
         // 正常保存后，重复保存覆盖原值而不是累加
         Map<String, Object> first = new LinkedHashMap<>();
+        long fileId = jdbc.queryForObject("SELECT file_id FROM submissions WHERE id = ?", Long.class, submissionId);
+        first.put("fileId", fileId);
         first.put("score", new java.math.BigDecimal("86.5"));
         first.put("feedback", "第一次评语：结构完整。");
         mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId))
@@ -525,6 +572,7 @@ class AssignmentModuleTest {
                 .andExpect(jsonPath("$.data.score").value(86.5))
                 .andExpect(jsonPath("$.data.status").value("GRADED"));
         Map<String, Object> second = new LinkedHashMap<>();
+        second.put("fileId", fileId);
         second.put("score", 100);
         second.put("feedback", "第二次评语：补充验收标准后满分。");
         mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId))
@@ -538,7 +586,7 @@ class AssignmentModuleTest {
 
         // 零分是合法成绩，状态为已批改；评语留空存为空
         mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"score\":0,\"feedback\":\"   \"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("fileId", fileId, "score", 0, "feedback", "   "))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.score").value(0.0))
                 .andExpect(jsonPath("$.data.status").value("GRADED"))
@@ -654,7 +702,8 @@ class AssignmentModuleTest {
             assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
             long submissionId = readLong(submitted, "$.data.id");
             mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId)
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"score\":88,\"feedback\":\"归档前评语\"}")))
+                            .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("fileId", readLong(submitted, "$.data.fileId"),
+                                    "score", 88, "feedback", "归档前评语")))))
                     .andExpect(status().isOk());
 
             // 归档后：不能发布新作业，乙不能再提交，数据不新增
@@ -793,10 +842,11 @@ class AssignmentModuleTest {
         assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
         long submissionId = readLong(submitted, "$.data.id");
         mock.perform(as(TEACHER, put("/api/v1/submissions/{id}/grade", submissionId))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"score\":91,\"feedback\":\"日志测试评语\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("fileId", readLong(submitted, "$.data.fileId"),
+                                "score", 91, "feedback", "日志测试评语"))))
                 .andExpect(status().isOk());
         assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'UPDATE' AND target_type = 'GRADE' AND target_id = ? AND success = TRUE",
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'UPDATE' AND target_type = 'ASSIGNMENT_GRADE' AND target_id = ? AND success = TRUE",
                 Integer.class, submissionId)).isEqualTo(1);
     }
 

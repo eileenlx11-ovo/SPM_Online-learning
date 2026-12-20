@@ -1,6 +1,6 @@
 // 教师端页面逻辑：发布作业与截止时间、草稿发布、编辑作业、提交列表、评分评语、批量下载。
 import {
-  api, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
+  api, bindCourse, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
   explainError, submissionStatusLabel
 } from "/assignments/api.js";
 import { initAuthUI } from "/assignments/auth-ui.js";
@@ -23,21 +23,40 @@ const state = {
   assignments: [],
   selectedAssignmentId: null,
   editingId: null,
-  grading: null // { submissionId, studentName, maxScore }
+  grading: null
 };
 
 byId("refresh").addEventListener("click", () => {
   setGlobal("");
   loadAll();
 });
-courseInput.addEventListener("change", () => {
+const courseId = bindCourse(courseInput);
+let context = 0;
+let listRequest = 0;
+let tableRequest = 0;
+let editVersion = 0;
+
+function resetContext() {
+  context++;
+  listRequest++;
+  tableRequest++;
+  state.assignments = [];
   state.selectedAssignmentId = null;
-  state.editingId = null;
-  closeEdit();
+  listEl.replaceChildren();
+  submissionTable.replaceChildren();
+  submissionHint.textContent = "";
+  setText(submissionMessage, "");
   submissionPanel.classList.add("hidden");
+  closeEdit();
+  closeGrade();
+  createForm.reset();
+  byId("createDueAt").value = defaultDueAt();
+  setText(byId("createMessage"), "");
   setGlobal("");
-  loadAll();
-});
+}
+
+courseInput.addEventListener("input", resetContext);
+courseInput.addEventListener("change", loadAll);
 
 function setGlobal(text, type = "") {
   globalMessage.textContent = text || "";
@@ -49,11 +68,6 @@ function setText(el, text, type = "") {
   el.className = `message ${type}`.trim();
 }
 
-function courseId() {
-  const value = Number(courseInput.value);
-  return Number.isInteger(value) && value > 0 ? value : 1001;
-}
-
 function defaultDueAt() {
   const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   date.setMinutes(0, 0, 0);
@@ -61,9 +75,14 @@ function defaultDueAt() {
 }
 
 async function loadAll() {
+  const request = ++listRequest;
+  const course = courseId();
+  if (!course) return setGlobal("请填写有效的课程编号。", "error");
   setGlobal("正在加载作业列表…");
   try {
-    state.assignments = await api(`/api/v1/courses/${courseId()}/assignments`);
+    const assignments = await api(`/api/v1/courses/${course}/assignments`);
+    if (request !== listRequest) return;
+    state.assignments = assignments;
     renderAssignments();
     setGlobal(`共 ${state.assignments.length} 项作业（含草稿）。`, "ok");
     if (state.selectedAssignmentId && state.assignments.some((a) => a.id === state.selectedAssignmentId)) {
@@ -73,6 +92,7 @@ async function loadAll() {
       submissionPanel.classList.add("hidden");
     }
   } catch (error) {
+    if (request !== listRequest) return;
     const hint = explainError(error);
     state.assignments = [];
     listEl.innerHTML = `<p class="empty">${esc(hint)}</p>`;
@@ -145,7 +165,7 @@ function validateCreate() {
   const maxScore = Number(maxScoreRaw);
   if (maxScore <= 0) return { error: "满分必须大于 0。" };
   if (maxScore > 99999.99) return { error: "满分不能超过 99999.99。" };
-  if (Math.round(maxScore * 100) !== maxScore * 100) return { error: "满分最多保留两位小数。" };
+  if (byId("createMaxScore").validity.stepMismatch) return { error: "满分最多保留两位小数。" };
   const fileInput = byId("createAttachment");
   const file = fileInput.files && fileInput.files.length ? fileInput.files[0] : null;
   if (file && file.size === 0) return { error: "附件内容为空，请重新选择文件。" };
@@ -154,15 +174,13 @@ function validateCreate() {
 }
 
 const createForm = byId("createForm");
-let createStatus = "PUBLISHED";
-createForm.querySelectorAll("button[data-status]").forEach((button) => {
-  button.addEventListener("click", () => {
-    createStatus = button.dataset.status;
-  });
-});
 createForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const messageEl = byId("createMessage");
+  const course = courseId();
+  if (!course) return setText(messageEl, "请填写有效的课程编号。", "error");
+  const started = context;
+  const status = event.submitter?.dataset.status || "PUBLISHED";
   const payload = validateCreate();
   if (payload.error) {
     setText(messageEl, payload.error, "error");
@@ -176,7 +194,8 @@ createForm.addEventListener("submit", async (event) => {
     if (payload.file) {
       const formData = new FormData();
       formData.append("file", payload.file);
-      const uploaded = await api(`/api/v1/courses/${courseId()}/assignments/attachments`, { method: "POST", body: formData });
+      const uploaded = await api(`/api/v1/courses/${course}/assignments/attachments`, { method: "POST", body: formData });
+      if (started !== context) return;
       attachmentFileId = uploaded.fileId;
     }
     const body = {
@@ -184,20 +203,20 @@ createForm.addEventListener("submit", async (event) => {
       description: payload.description,
       dueAt: payload.dueAt,
       maxScore: payload.maxScore,
-      status: createStatus
+      status
     };
     if (attachmentFileId !== undefined) body.attachmentFileId = attachmentFileId;
-    const created = await api(`/api/v1/courses/${courseId()}/assignments`, { method: "POST", json: body });
+    const created = await api(`/api/v1/courses/${course}/assignments`, { method: "POST", json: body });
+    if (started !== context) return;
     setText(messageEl, created.status === "DRAFT"
       ? `已保存为草稿（作业 #${created.id}），学生暂时看不到。`
       : `作业已发布（作业 #${created.id}），学生现在可以查看并提交。`, "ok");
     createForm.reset();
     byId("createDueAt").value = defaultDueAt();
     byId("createMaxScore").value = "100";
-    createStatus = "PUBLISHED";
     await loadAll();
   } catch (error) {
-    setText(messageEl, explainError(error), "error");
+    if (started === context) setText(messageEl, explainError(error), "error");
   } finally {
     buttons.forEach((b) => { b.disabled = false; });
   }
@@ -208,6 +227,7 @@ createForm.addEventListener("submit", async (event) => {
 function openEdit(id) {
   const assignment = state.assignments.find((a) => a.id === id);
   if (!assignment) return;
+  editVersion++;
   state.editingId = id;
   byId("editTarget").textContent = `#${assignment.id} ${assignment.title}`;
   byId("editTitleInput").value = assignment.title;
@@ -224,7 +244,11 @@ function openEdit(id) {
 }
 
 function closeEdit() {
+  editVersion++;
   state.editingId = null;
+  byId("editForm").reset();
+  byId("editTarget").textContent = "";
+  byId("editAttachmentCurrent").textContent = "";
   byId("editPanel").classList.add("hidden");
   setText(byId("editMessage"), "");
 }
@@ -234,7 +258,9 @@ byId("editForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const messageEl = byId("editMessage");
   if (!state.editingId) return;
+  const version = editVersion;
   const assignment = state.assignments.find((a) => a.id === state.editingId);
+  if (!assignment || assignment.courseId !== courseId()) return;
   const title = byId("editTitleInput").value.trim();
   const description = byId("editDescription").value.trim();
   const dueAtRaw = byId("editDueAt").value;
@@ -247,7 +273,7 @@ byId("editForm").addEventListener("submit", async (event) => {
   const maxScore = Number(maxScoreRaw);
   if (maxScoreRaw === "" || Number.isNaN(maxScore) || maxScore <= 0) return setText(messageEl, "请填写大于 0 的满分。", "error");
   if (maxScore > 99999.99) return setText(messageEl, "满分不能超过 99999.99。", "error");
-  if (Math.round(maxScore * 100) !== maxScore * 100) return setText(messageEl, "满分最多保留两位小数。", "error");
+  if (byId("editMaxScore").validity.stepMismatch) return setText(messageEl, "满分最多保留两位小数。", "error");
 
   // 截止时间输入框只精确到分钟：没有改动时沿用原值，避免把接口返回的秒截掉、把截止时间悄悄提前
   const dueUnchanged = assignment && dueAtRaw === toLocalInput(assignment.dueAt);
@@ -266,21 +292,24 @@ byId("editForm").addEventListener("submit", async (event) => {
       const formData = new FormData();
       formData.append("file", file);
       const uploaded = await api(`/api/v1/courses/${assignment.courseId}/assignments/attachments`, { method: "POST", body: formData });
+      if (version !== editVersion) return;
       body.attachmentFileId = uploaded.fileId;
     }
-    const updated = await api(`/api/v1/assignments/${state.editingId}`, { method: "PATCH", json: body });
-    setText(messageEl, "已保存修改。", "ok");
+    const updated = await api(`/api/v1/assignments/${assignment.id}`, { method: "PATCH", json: body });
+    if (version !== editVersion) return;
     closeEdit();
     setGlobal(`作业 #${updated.id} 已更新。`, "ok");
     await loadAll();
   } catch (error) {
-    setText(messageEl, explainError(error), "error");
+    if (version === editVersion) setText(messageEl, explainError(error), "error");
   }
 });
 
 // ---------- 提交列表与批改 ----------
 
 async function loadSubmissions(assignmentId) {
+  const request = ++tableRequest;
+  submissionTable.replaceChildren();
   state.selectedAssignmentId = assignmentId;
   const assignment = state.assignments.find((a) => a.id === assignmentId);
   submissionPanel.classList.remove("hidden");
@@ -290,6 +319,7 @@ async function loadSubmissions(assignmentId) {
   setText(submissionMessage, "正在加载提交列表…");
   try {
     const rows = await api(`/api/v1/assignments/${assignmentId}/submissions?includeMissing=true`);
+    if (request !== tableRequest) return;
     renderSubmissionTable(rows);
     const submitted = rows.filter((r) => r.submitted).length;
     const graded = rows.filter((r) => r.status === "GRADED").length;
@@ -297,6 +327,7 @@ async function loadSubmissions(assignmentId) {
     renderAssignments();
     submissionPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
+    if (request !== tableRequest) return;
     setText(submissionMessage, explainError(error), "error");
     submissionTable.innerHTML = "";
   }
@@ -317,7 +348,7 @@ function renderSubmissionTable(rows) {
       : (row.submitted ? `<span class="muted">待批改</span>` : "—");
     const feedbackCell = row.feedback ? `<div class="feedback-cell">${esc(row.feedback)}</div>` : `<span class="muted">—</span>`;
     const action = row.submitted
-      ? `<button type="button" class="btn small ${row.status === "GRADED" ? "" : "primary"}" data-grade="${row.id}" data-student="${esc(row.studentName)}" data-max="${esc(formatScore(row.maxScore))}" data-score="${row.score ?? ""}" data-feedback="${esc(row.feedback ?? "")}">${row.status === "GRADED" ? "修改评分" : "评分"}</button>`
+      ? `<button type="button" class="btn small ${row.status === "GRADED" ? "" : "primary"}" data-grade="${row.id}" data-file-id="${row.fileId}" data-student="${esc(row.studentName)}" data-max="${esc(formatScore(row.maxScore))}" data-score="${row.score ?? ""}" data-feedback="${esc(row.feedback ?? "")}">${row.status === "GRADED" ? "修改评分" : "评分"}</button>`
       : `<span class="muted">未提交</span>`;
     return `
       <tr>
@@ -339,6 +370,7 @@ function renderSubmissionTable(rows) {
 function openGrade(button) {
   state.grading = {
     submissionId: Number(button.dataset.grade),
+    fileId: Number(button.dataset.fileId),
     studentName: button.dataset.student,
     maxScore: Number(button.dataset.max),
     score: button.dataset.score,
@@ -355,6 +387,9 @@ function openGrade(button) {
 
 function closeGrade() {
   state.grading = null;
+  gradeForm.reset();
+  byId("gradeMeta").textContent = "";
+  setText(gradeMessage, "");
   if (gradeDialog.open) gradeDialog.close();
 }
 
@@ -366,6 +401,7 @@ gradeDialog.addEventListener("close", () => {
 gradeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!state.grading) return;
+  const grading = state.grading;
   const scoreRaw = byId("gradeScore").value;
   const feedback = byId("gradeFeedback").value;
   if (scoreRaw === "" || Number.isNaN(Number(scoreRaw))) {
@@ -376,20 +412,19 @@ gradeForm.addEventListener("submit", async (event) => {
   const max = state.grading.maxScore;
   if (score < 0) return setText(gradeMessage, "分数不能为负数。", "error");
   if (score > max) return setText(gradeMessage, `分数不能超过满分 ${max} 分。`, "error");
-  if (Math.round(score * 100) !== score * 100) return setText(gradeMessage, "分数最多保留两位小数。", "error");
+  if (byId("gradeScore").validity.stepMismatch) return setText(gradeMessage, "分数最多保留两位小数。", "error");
   setText(gradeMessage, "正在保存…");
   try {
-    await api(`/api/v1/submissions/${state.grading.submissionId}/grade`, {
+    await api(`/api/v1/submissions/${grading.submissionId}/grade`, {
       method: "PUT",
-      json: { score, feedback }
+      json: { fileId: grading.fileId, score, feedback }
     });
-    const assignmentId = state.selectedAssignmentId;
+    if (state.grading !== grading) return;
     closeGrade();
     setGlobal("评分与评语已保存，学生可在本人提交记录中查看。", "ok");
     await loadAll();
-    if (assignmentId) await loadSubmissions(assignmentId);
   } catch (error) {
-    setText(gradeMessage, explainError(error), "error");
+    if (state.grading === grading) setText(gradeMessage, explainError(error), "error");
   }
 });
 
@@ -468,12 +503,7 @@ archiveButton.addEventListener("click", async () => {
 byId("createDueAt").value = defaultDueAt();
 byId("createMaxScore").value = "100";
 await initAuthUI(authArea, () => {
-  state.selectedAssignmentId = null;
-  state.editingId = null;
-  closeEdit();
-  closeGrade();
-  submissionPanel.classList.add("hidden");
-  setGlobal("");
+  resetContext();
   loadAll();
 });
 loadAll();

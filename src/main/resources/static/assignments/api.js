@@ -10,23 +10,29 @@ export class ApiError extends Error {
 
 let csrfToken = "";
 let currentAccount = null;
+let sessionVersion = 0;
 
 /** 读取当前登录会话（B 的 /auth/session）：刷新页面后可恢复账号与 CSRF 令牌。 */
 export async function loadSession() {
+  const version = ++sessionVersion;
+  const previous = csrfToken;
   try {
     const data = await api("/api/v1/auth/session");
+    if (version !== sessionVersion) return false;
     currentAccount = data?.account || null;
     csrfToken = data?.csrfToken || "";
-  } catch {
+  } catch (error) {
+    if (version !== sessionVersion || error.status !== 401) return false;
     currentAccount = null;
     csrfToken = "";
   }
-  return { account: currentAccount, csrfToken };
+  return csrfToken !== previous;
 }
 
 /** 登录：成功后浏览器保存同源会话，返回的 csrfToken 用于后续写请求的 X-CSRF-Token 请求头。 */
 export async function login(loginName, password) {
   const data = await api("/api/v1/auth/login", { method: "POST", json: { loginName, password } });
+  sessionVersion++;
   currentAccount = data?.account || null;
   csrfToken = data?.csrfToken || "";
   return data;
@@ -34,9 +40,23 @@ export async function login(loginName, password) {
 
 /** 退出登录：按接口约定，退出也是写请求，需要携带 CSRF 令牌。 */
 export async function logout() {
-  await api("/api/v1/auth/logout", { method: "POST" });
+  try {
+    await api("/api/v1/auth/logout", { method: "POST" });
+  } catch (error) {
+    if (error.status !== 401) throw error;
+  }
+  sessionVersion++;
   currentAccount = null;
   csrfToken = "";
+}
+
+export function bindCourse(input) {
+  const fromUrl = new URLSearchParams(location.search).get("courseId");
+  if (fromUrl !== null) input.value = /^[1-9]\d*$/.test(fromUrl) ? fromUrl : "";
+  return () => {
+    const id = Number(input.value);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  };
 }
 
 export function getAccount() {

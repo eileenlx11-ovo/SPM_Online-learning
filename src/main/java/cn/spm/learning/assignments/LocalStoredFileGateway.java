@@ -17,9 +17,6 @@ import java.util.UUID;
 @Component
 @ConditionalOnProperty(prefix = "spm.files", name = "local-fallback", havingValue = "true", matchIfMissing = true)
 class LocalStoredFileGateway implements StoredFileGateway {
-    private static final String PREFIX_ASSIGNMENT = "assignments";
-    private static final String PREFIX_SUBMISSION = "submissions";
-
     private final AssignmentRepository repo;
     private final Path root;
 
@@ -28,17 +25,25 @@ class LocalStoredFileGateway implements StoredFileGateway {
         this.root = Paths.get(root).toAbsolutePath().normalize();
     }
 
+    private static String folder(Purpose purpose, long courseId) {
+        return switch (purpose) {
+            case ASSIGNMENT -> "assignments/";
+            case SUBMISSION -> "submissions/";
+        } + courseId + "/";
+    }
+
     @Override
-    public StoredFileInfo store(long uploaderId, String originalName, String contentType, byte[] content, String purpose) {
+    public boolean belongsTo(StoredFileMeta meta, Purpose purpose, long courseId) {
+        return meta.storageKey().startsWith(folder(purpose, courseId));
+    }
+
+    @Override
+    public StoredFileInfo store(long uploaderId, String originalName, String contentType, byte[] content,
+                                Purpose purpose, long courseId) {
         if (content == null || content.length == 0) {
             throw ApiException.invalid("文件内容为空，无法上传");
         }
-        String folder = switch (purpose == null ? "" : purpose) {
-            case "ASSIGNMENT" -> PREFIX_ASSIGNMENT;
-            case "SUBMISSION" -> PREFIX_SUBMISSION;
-            default -> throw ApiException.invalid("不支持的文件用途");
-        };
-        String storageKey = folder + "/" + UUID.randomUUID() + extensionOf(originalName);
+        String storageKey = folder(purpose, courseId) + UUID.randomUUID() + extensionOf(originalName);
         Path target = resolve(storageKey);
         try {
             Files.createDirectories(target.getParent());

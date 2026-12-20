@@ -77,7 +77,7 @@ class AssignmentService {
         Instant dueAt = requireDueAt(request.dueAt());
         BigDecimal maxScore = requireMaxScore(request.maxScore());
         String status = normalizeStatus(request.status());
-        Long attachmentFileId = validateAttachment(request.attachmentFileId(), actor);
+        Long attachmentFileId = validateAttachment(request.attachmentFileId(), actor, courseId);
 
         long id = repo.insertAssignment(courseId, actor.id(), title, description, attachmentFileId,
                 maxScore, dueAt, status);
@@ -105,7 +105,7 @@ class AssignmentService {
         }
         Long attachmentFileId = request.attachmentFileId() == null
                 ? row.attachmentFileId()
-                : validateAttachment(request.attachmentFileId(), actor);
+                : validateAttachment(request.attachmentFileId(), actor, row.courseId());
 
         repo.updateAssignment(assignmentId, title, description, dueAt, maxScore);
         if (request.attachmentFileId() != null && !request.attachmentFileId().equals(row.attachmentFileId())) {
@@ -159,7 +159,8 @@ class AssignmentService {
         if (content.length > UploadRules.MAX_SIZE) {
             throw ApiException.invalid("文件不能超过 30 MB");
         }
-        return files.store(actor.id(), originalName, UploadRules.contentType(file.getContentType()), content, "ASSIGNMENT");
+        return files.store(actor.id(), originalName, UploadRules.contentType(file.getContentType()), content,
+                StoredFileGateway.Purpose.ASSIGNMENT, courseId);
     }
 
     /** 下载作业附件：仅课程成员，学生看不到草稿附件。 */
@@ -245,6 +246,10 @@ class AssignmentService {
         if (dueAt == null) {
             throw ApiException.invalid("请设置截止时间");
         }
+        // 取 MySQL TIMESTAMP(3) 可写范围，避免超界或精度舍入后写入失败。
+        if (dueAt.isBefore(Instant.ofEpochSecond(1)) || dueAt.isAfter(Instant.ofEpochSecond(Integer.MAX_VALUE, 499_000_000))) {
+            throw ApiException.invalid("截止时间须在 1970-01-01 00:00:01 至 2038-01-19 03:14:07.499 之间（UTC）");
+        }
         return dueAt;
     }
 
@@ -275,7 +280,7 @@ class AssignmentService {
         return status;
     }
 
-    private Long validateAttachment(Long fileId, AssignmentAccess.Actor actor) {
+    private Long validateAttachment(Long fileId, AssignmentAccess.Actor actor, long courseId) {
         if (fileId == null) {
             return null;
         }
@@ -286,6 +291,9 @@ class AssignmentService {
                 .orElseThrow(() -> ApiException.invalid("附件文件不存在，请重新上传"));
         if (meta.uploadedBy() != actor.id()) {
             throw ApiException.invalid("只能使用本人上传的文件作为附件");
+        }
+        if (!files.belongsTo(meta, StoredFileGateway.Purpose.ASSIGNMENT, courseId)) {
+            throw ApiException.invalid("请为当前课程重新上传作业附件");
         }
         return fileId;
     }

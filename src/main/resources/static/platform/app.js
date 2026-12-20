@@ -10,7 +10,7 @@ const actions = { LOGIN:"登录", REGISTER:"注册", APPROVE:"通过审核", REJ
   RESET_PASSWORD:"重置密码", CHANGE_PASSWORD:"修改密码", CREATE:"新建", UPDATE:"修改", ARCHIVE:"归档",
   PUBLISH:"发布", DELETE:"删除", OFFLINE:"下线" };
 const targets = { USER:"账号", COURSE:"课程", CHAPTER:"章节", ANNOUNCEMENT:"公告", MATERIAL:"课件",
-  ASSIGNMENT:"作业", QUIZ:"测验", QUESTION:"题目", GRADE:"成绩" };
+  ASSIGNMENT:"作业", QUIZ:"测验", QUESTION:"题目", GRADE:"成绩", ASSIGNMENT_GRADE:"作业评分" };
 
 function notify(text = "", fail = false) {
   $("notice").textContent = text;

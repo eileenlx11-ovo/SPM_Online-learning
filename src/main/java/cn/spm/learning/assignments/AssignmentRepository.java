@@ -217,6 +217,7 @@ class AssignmentRepository {
 
     List<SubmissionRow> listSubmissionsByStudent(long studentId, Long courseId) {
         String sql = SUBMISSION_SELECT + " WHERE s.student_id = ?"
+                + " AND EXISTS (SELECT 1 FROM course_members m WHERE m.course_id = a.course_id AND m.user_id = s.student_id)"
                 + (courseId == null ? "" : " AND a.course_id = ?")
                 + " ORDER BY s.submitted_at DESC, s.id DESC";
         if (courseId == null) {
@@ -248,14 +249,14 @@ class AssignmentRepository {
     }
 
     /** 保存评分与评语，重复保存时覆盖原值，不累加。 */
-    int updateGrade(long submissionId, BigDecimal score, String feedback) {
+    int updateGrade(long submissionId, long fileId, BigDecimal score, String feedback) {
         if (feedback == null) {
-            return db.sql("UPDATE submissions SET score = ?, feedback = NULL WHERE id = ?")
-                    .params(score, submissionId)
+            return db.sql("UPDATE submissions SET score = ?, feedback = NULL WHERE id = ? AND file_id = ?")
+                    .params(score, submissionId, fileId)
                     .update();
         }
-        return db.sql("UPDATE submissions SET score = ?, feedback = ? WHERE id = ?")
-                .params(score, feedback, submissionId)
+        return db.sql("UPDATE submissions SET score = ?, feedback = ? WHERE id = ? AND file_id = ?")
+                .params(score, feedback, submissionId, fileId)
                 .update();
     }
 

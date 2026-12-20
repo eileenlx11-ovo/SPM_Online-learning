@@ -68,9 +68,9 @@
 | C | POST /courses/{courseId}/announcements | title、content，返回公告。PATCH 或 DELETE /announcements/{id} 维护原公告 |
 | D | POST /files，GET /files/{fileId} | 上传附 purpose，取值 AVATAR、MATERIAL、ASSIGNMENT、SUBMISSION。下载返回文件流 |
 | D | PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage。保存累计值，重复请求不叠加 |
-| E | POST /courses/{courseId}/assignments | title、description、dueAt、maxScore、attachmentFileId，返回作业 id |
+| E | POST /courses/{courseId}/assignments | title、description、dueAt（MySQL TIMESTAMP 范围）、maxScore、attachmentFileId。只接受本人为本课程上传的作业附件，返回作业 id |
 | E | PUT /assignments/{assignmentId}/submission | fileId，返回 id、submittedAt。截止后拒绝覆盖 |
-| E | PUT /submissions/{submissionId}/grade | score、feedback，返回该提交的评分。H 按提交编号读取 |
+| E | PUT /submissions/{submissionId}/grade | fileId（必填，取自教师打开的提交记录）、score、feedback。文件已替换时返回 409。日志类型为 ASSIGNMENT_GRADE，H 按提交编号读取 |
 | F | POST /courses/{courseId}/quizzes | title、requirements、maxAttempts、questions。题目按顺序传 questionId、points |
 | F | POST /quizzes/{quizId}/publish | 校验题目，固定试卷快照，返回 id、status、publishedAt |
 | F | GET /quizzes/{quizId}/questions | 返回 questionId、type、content、options、points。学生响应不得含 correctAnswer |
