@@ -19,6 +19,8 @@ form.addEventListener("submit", async event => {
     form.reset();
     notice("register-notice", "申请已提交，请等待管理员审核。审核通过后即可登录。", true);
   } else {
-    notice("register-notice", failMessage(result), false);
+    notice("register-notice", result.status === 0
+        ? "网络连接中断，申请结果未确认。请先核实申请状态，再决定是否重新提交。"
+        : failMessage(result), false);
   }
 });

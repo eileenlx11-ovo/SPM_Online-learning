@@ -1,6 +1,10 @@
 // 页面间共用的会话读取与请求封装：身份和 CSRF 令牌都来自服务端会话接口，刷新页面不会丢失。
 let csrf = "";
-let account = null;
+const sessionEvents = typeof BroadcastChannel === "function" ? new BroadcastChannel("spm-session") : null;
+
+function notifySessionChange() {
+  sessionEvents?.postMessage("changed");
+}
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -9,26 +13,20 @@ async function api(path, options = {}) {
     headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(options.json);
   }
-  const response = await fetch("/api/v1" + path, {
-    ...options, headers, credentials: "same-origin"
-  });
-  let body = {};
-  try { body = await response.json(); } catch (_) { /* 非 JSON 响应 */ }
-  return { status: response.status, body };
+  try {
+    const response = await fetch("/api/v1" + path, {
+      ...options, headers, credentials: "same-origin", cache: "no-store"
+    });
+    const body = await response.json().catch(() => ({}));
+    return { status: response.status, body };
+  } catch {
+    return { status: 0, body: { message: "网络连接中断，操作结果未确认。请检查网络后核实。" } };
+  }
 }
 
-// 未登录时会话接口返回 data:null，据此把 account 与 csrf 一起重置。
 async function loadSession() {
-  try {
-    const result = await api("/auth/session");
-    const data = result.body.data;
-    account = data?.account || null;
-    csrf = data?.csrfToken || "";
-  } catch (_) {
-    account = null;
-    csrf = "";
-  }
-  return account;
+  const result = await api("/auth/session");
+  return result.body.data || null;
 }
 
 function notice(id, message, ok) {

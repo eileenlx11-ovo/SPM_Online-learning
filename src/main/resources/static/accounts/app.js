@@ -1,34 +1,97 @@
 // 个人中心：会话驱动界面，未登录显示引导，登录后展示资料与（管理员专属）账号管理。
 // 所有操作结果用文字提示呈现，账号列表渲染成表格，不再输出后端原始 JSON。
 
+let epoch = 0;
+let sessionRead = 0;
+let photoRead = 0;
+
+function clearAvatar() {
+  const avatar = document.getElementById("avatar-view");
+  if (avatar.src) URL.revokeObjectURL(avatar.src);
+  avatar.removeAttribute("src");
+  avatar.hidden = true;
+}
+
+function clearPrivateView() {
+  epoch++;
+  sessionRead++;
+  photoRead++;
+  csrf = "";
+  document.getElementById("member").hidden = true;
+  document.getElementById("administration").hidden = true;
+  document.getElementById("user-list").replaceChildren();
+  for (const id of ["target-id", "profile-name", "pwd-old", "pwd-new", "avatar-file"]) {
+    document.getElementById(id).value = "";
+  }
+  for (const id of ["display-name", "identity-meta"]) document.getElementById(id).textContent = "";
+  notice("page-notice", "");
+  clearAvatar();
+}
+
+async function loadAvatar() {
+  const read = ++photoRead;
+  try {
+    const response = await fetch("/api/v1/me/avatar", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    if (read !== photoRead) return;
+    const avatar = document.getElementById("avatar-view");
+    avatar.src = URL.createObjectURL(blob);
+    avatar.hidden = false;
+  } catch {
+    // 图片读取失败时仍可使用资料表单。
+  }
+}
+
 function showIdentity(user) {
   document.getElementById("display-name").textContent = user.displayName || user.loginName;
   const meta = [ROLE_LABEL[user.role] || user.role, STATUS_LABEL[user.status] || user.status, user.loginName]
       .filter(Boolean).join(" · ");
   document.getElementById("identity-meta").textContent = meta;
   document.getElementById("profile-name").value = user.displayName || "";
-  const avatar = document.getElementById("avatar-view");
-  if (user.avatarFileId) {
-    fetch("/api/v1/me/avatar", { credentials: "same-origin" }).then(async response => {
-      if (response.ok) {
-        avatar.src = URL.createObjectURL(await response.blob());
-        avatar.hidden = false;
-      } else {
-        avatar.hidden = true;
-      }
-    });
-  } else {
-    avatar.hidden = true;
-  }
+  photoRead++;
+  clearAvatar();
+  if (user.avatarFileId) loadAvatar();
   document.getElementById("administration").hidden = user.role !== "ADMIN";
 }
 
-async function renderSession() {
-  const user = await loadSession();
+async function renderSession(refresh = false) {
+  const read = ++sessionRead;
+  const session = await loadSession();
+  if (read !== sessionRead) return false;
+  const user = session?.account;
+  const changed = csrf !== (session?.csrfToken || "");
+  if (changed) clearPrivateView();
   document.getElementById("guest").hidden = !!user;
   document.getElementById("member").hidden = !user;
-  if (user) showIdentity(user);
-  else notice("page-notice", "");
+  csrf = session?.csrfToken || "";
+  if (user && (changed || refresh)) showIdentity(user);
+  return true;
+}
+
+function sessionChanged() {
+  clearPrivateView();
+  if (!document.hidden) renderSession();
+}
+
+sessionEvents?.addEventListener("message", sessionChanged);
+window.addEventListener("pagehide", clearPrivateView);
+window.addEventListener("pageshow", event => { if (event.persisted) sessionChanged(); });
+window.addEventListener("focus", () => { if (!document.hidden) renderSession(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearPrivateView();
+  else renderSession();
+});
+
+async function request(path, options) {
+  const started = epoch;
+  const result = await api(path, options);
+  if (started !== epoch) throw new DOMException("会话已变更", "AbortError");
+  if (result.status === 401 || result.status === 403) {
+    sessionChanged();
+    throw new DOMException("请重新确认登录状态", "AbortError");
+  }
+  return result;
 }
 
 function escapeHtml(value) {
@@ -54,7 +117,7 @@ function renderUsers(items) {
 }
 
 async function reloadUserList() {
-  const result = await api("/admin/users");
+  const result = await request("/admin/users");
   if (result.body.code === "OK") renderUsers(result.body.data.items);
 }
 
@@ -67,20 +130,21 @@ function targetId() {
   return id;
 }
 
-function finish(message, ok) {
-  notice("page-notice", message, ok);
-  return renderSession();
+async function finish(message, ok) {
+  if (!ok || await renderSession(true)) notice("page-notice", message, ok);
 }
 
 async function action(name) {
   switch (name) {
-    case "logout":
-      await api("/auth/logout", { method: "POST" });
-      csrf = "";
-      location.reload();
+    case "logout": {
+      const result = await request("/auth/logout", { method: "POST" });
+      if (result.body.code !== "OK") return notice("page-notice", failMessage(result), false);
+      notifySessionChange();
+      sessionChanged();
       return;
+    }
     case "profile": {
-      const result = await api("/me/profile", {
+      const result = await request("/me/profile", {
         method: "PATCH", json: { displayName: document.getElementById("profile-name").value.trim() }
       });
       return finish(result.body.code === "OK" ? "资料已更新" : failMessage(result), result.body.code === "OK");
@@ -89,20 +153,25 @@ async function action(name) {
       const oldPassword = document.getElementById("pwd-old").value;
       const newPassword = document.getElementById("pwd-new").value;
       if (!oldPassword || !newPassword) return notice("page-notice", "请填写原密码和新密码", false);
-      const result = await api("/me/password", { method: "PATCH", json: { oldPassword, newPassword } });
+      const result = await request("/me/password", { method: "PATCH", json: { oldPassword, newPassword } });
       document.getElementById("pwd-old").value = document.getElementById("pwd-new").value = "";
-      return finish(result.body.code === "OK" ? "密码已更新" : failMessage(result), result.body.code === "OK");
+      if (result.body.code !== "OK") return notice("page-notice", failMessage(result), false);
+      notifySessionChange();
+      clearPrivateView();
+      document.getElementById("guest").hidden = false;
+      notice("page-notice", "密码已更新，请使用新密码重新登录。", true);
+      return;
     }
     case "avatar": {
       const file = document.getElementById("avatar-file").files[0];
       if (!file) return notice("page-notice", "请先选择一张图片", false);
       const form = new FormData();
       form.append("file", file);
-      const result = await api("/me/avatar", { method: "POST", body: form });
+      const result = await request("/me/avatar", { method: "POST", body: form });
       return finish(result.body.code === "OK" ? "头像已更新" : failMessage(result), result.body.code === "OK");
     }
     case "list-users": {
-      const result = await api("/admin/users");
+      const result = await request("/admin/users");
       if (result.body.code === "OK") {
         renderUsers(result.body.data.items);
         notice("page-notice", "已加载账号列表", true);
@@ -115,7 +184,7 @@ async function action(name) {
     case "reject": {
       const id = targetId();
       if (!id) return;
-      const result = await api(`/admin/users/${id}/review`, {
+      const result = await request(`/admin/users/${id}/review`, {
         method: "POST", json: { approved: name === "approve" }
       });
       notice("page-notice", result.body.code === "OK"
@@ -127,7 +196,7 @@ async function action(name) {
     case "enable": {
       const id = targetId();
       if (!id) return;
-      const result = await api(`/users/${id}/status`, {
+      const result = await request(`/users/${id}/status`, {
         method: "PATCH", json: { status: name === "disable" ? "DISABLED" : "ACTIVE" }
       });
       notice("page-notice", result.body.code === "OK"
@@ -138,7 +207,7 @@ async function action(name) {
     case "reset": {
       const id = targetId();
       if (!id) return;
-      const result = await api(`/admin/users/${id}/reset-password`, { method: "POST" });
+      const result = await request(`/admin/users/${id}/reset-password`, { method: "POST" });
       if (result.body.code === "OK") {
         notice("page-notice", "密码已重置为：" + result.body.data.password, true);
       } else {
@@ -157,7 +226,9 @@ document.addEventListener("click", event => {
     document.getElementById("target-id").value = button.dataset.id;
     return;
   }
-  Promise.resolve(action(name)).catch(error => notice("page-notice", String(error), false));
+  action(name).catch(error => {
+    if (error.name !== "AbortError") notice("page-notice", "操作未完成，请刷新并核实结果。", false);
+  });
 });
 
 renderSession();
