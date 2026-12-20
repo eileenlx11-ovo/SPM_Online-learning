@@ -1,4 +1,5 @@
 -- F 模块本地演示数据：题号与选项均为占位模拟，不改动 3001/5001/5002 验收基准。
+-- 3002/3003 保持草稿，避免进入 G 的已发布测验列表影响“课程 1001 仅 3001 已发布”的测试基准。
 -- 仅在 local（H2 内存库）加载；Flyway 重复迁移按名称排序，本文件排在 sample 之后。
 
 INSERT INTO questions (id, course_id, chapter_id, teacher_id, type, knowledge_point, difficulty, content, options_json, correct_answer) VALUES
@@ -14,7 +15,7 @@ INSERT INTO questions (id, course_id, chapter_id, teacher_id, type, knowledge_po
 
 INSERT INTO quizzes (id, course_id, chapter_id, teacher_id, title, requirements, status, max_attempts, published_at) VALUES
     (3002, 1001, 1101, 2, '1.3.4 模拟草稿测验', '模拟组卷草稿，仅教师可见。', 'DRAFT', 1, NULL),
-    (3003, 1001, 1101, 2, '1.3.4 模拟已发布测验', '单选 30 分、判断 20 分、简答 50 分，限交一次。', 'PUBLISHED', 1, '2026-12-16 08:00:00');
+    (3003, 1001, 1101, 2, '1.3.4 模拟草稿测验（含简答）', '单选 30 分、判断 20 分、简答 50 分，供批改联调测试使用。', 'DRAFT', 1, NULL);
 
 INSERT INTO quiz_questions (quiz_id, question_id, course_id, position_no, points, type, knowledge_point, difficulty, content, options_json, correct_answer)
 SELECT 3002, id, course_id, id - 4010,

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,14 +37,16 @@ class QuestionController {
 
     @PostMapping("/api/v1/courses/{courseId}/questions")
     ResponseEntity<ApiResponse<QuestionView>> create(
-            @PathVariable long courseId, @RequestBody QuestionRequest request) {
+            @PathVariable long courseId, @RequestBody QuestionRequest request,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(service.create(courseId, request)));
+                .body(ApiResponse.ok(service.create(courseId, request, token)));
     }
 
     @PatchMapping("/api/v1/questions/{questionId}")
     ApiResponse<QuestionView> update(
-            @PathVariable long questionId, @RequestBody QuestionPatch patch) {
-        return ApiResponse.ok(service.update(questionId, patch));
+            @PathVariable long questionId, @RequestBody QuestionPatch patch,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) {
+        return ApiResponse.ok(service.update(questionId, patch, token));
     }
 }

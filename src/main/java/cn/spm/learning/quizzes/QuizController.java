@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -31,9 +32,10 @@ class QuizController {
 
     @PostMapping("/api/v1/courses/{courseId}/quizzes")
     ResponseEntity<ApiResponse<QuizView>> create(
-            @PathVariable long courseId, @RequestBody QuizCreateRequest request) {
+            @PathVariable long courseId, @RequestBody QuizCreateRequest request,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(quizzes.create(courseId, request)));
+                .body(ApiResponse.ok(quizzes.create(courseId, request, token)));
     }
 
     @GetMapping("/api/v1/quizzes/{quizId}")
@@ -42,8 +44,10 @@ class QuizController {
     }
 
     @PostMapping("/api/v1/quizzes/{quizId}/publish")
-    ApiResponse<QuizView> publish(@PathVariable long quizId) {
-        return ApiResponse.ok(quizzes.publish(quizId));
+    ApiResponse<QuizView> publish(
+            @PathVariable long quizId,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) {
+        return ApiResponse.ok(quizzes.publish(quizId, token));
     }
 
     /** 学生只看到题目和分值，响应不含 correctAnswer；教师草稿也可查看。 */

@@ -1,25 +1,27 @@
 package cn.spm.learning.quizzes;
 
+import cn.spm.learning.attempts.AttemptService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 
 import static cn.spm.learning.quizzes.QuizDtos.*;
 
-/** 教师批改简答题；分数覆盖保存，全部题目有分后答卷才变为 GRADED。 */
+/** 教师批改简答题；评语、得分和答卷状态统一委托 G 的 AttemptService 在同一事务里保存。 */
 @Service
 class GradingService {
     private final GradingRepository grading;
     private final QuizRepository quizzes;
     private final QuizIdentity identity;
+    private final AttemptService attemptService;
 
-    GradingService(GradingRepository grading, QuizRepository quizzes, QuizIdentity identity) {
+    GradingService(GradingRepository grading, QuizRepository quizzes, QuizIdentity identity,
+                   AttemptService attemptService) {
         this.grading = grading;
         this.quizzes = quizzes;
         this.identity = identity;
+        this.attemptService = attemptService;
     }
 
     List<AttemptSummary> attempts(long quizId) {
@@ -38,7 +40,7 @@ class GradingService {
         identity.requireTeacher(quiz.courseId());
         GradingRepository.AttemptRow attempt = grading.findAttempt(attemptId)
                 .orElseThrow(() -> QuizException.notFound("答卷不存在"));
-        if (attempt.quizId() != quizId) {
+        if (attempt.quizId() != quizId || "DRAFT".equals(attempt.status())) {
             throw QuizException.notFound("答卷不存在");
         }
         List<AnswerView> answers = grading.findAnswers(attemptId).stream()
@@ -49,41 +51,13 @@ class GradingService {
                 attempt.studentName(), attempt.status(), attempt.submittedAt(), attempt.gradedAt(), answers);
     }
 
-    @Transactional
-    GradeResult grade(long attemptId, long questionId, GradeRequest request) {
-        GradingRepository.AttemptRow attempt = grading.findAttempt(attemptId)
-                .orElseThrow(() -> QuizException.notFound("答卷不存在"));
-        identity.requireTeacher(attempt.courseId());
-        if ("DRAFT".equals(attempt.status())) {
-            throw QuizException.conflict("答卷尚未提交，不能批改");
-        }
-        GradingRepository.AnswerRow answer = grading.findAnswer(attemptId, questionId)
-                .orElseThrow(() -> QuizException.notFound("该答卷中没有这道题"));
-        if (!"SHORT".equals(answer.type())) {
-            throw QuizException.invalid("只有简答题需要人工批改");
-        }
-        if (request == null || request.score() == null) {
-            throw QuizException.invalid("必须填写得分");
-        }
-        BigDecimal score = request.score();
-        if (score.signum() < 0) {
-            throw QuizException.invalid("得分不能为负数");
-        }
-        if (score.compareTo(answer.points()) > 0) {
-            throw QuizException.invalid("得分不能超过该题满分 " + answer.points());
-        }
-        if (score.stripTrailingZeros().scale() > 2) {
-            throw QuizException.invalid("得分最多保留两位小数");
-        }
-        String feedback = request.feedback() == null ? null : request.feedback().trim();
-
-        grading.updateGrade(attemptId, questionId, score, feedback);
-        boolean allGraded = grading.countUngraded(attemptId) == 0;
-        String status = attempt.status();
-        if (allGraded) {
-            grading.markGraded(attemptId, Instant.now());
-            status = "GRADED";
-        }
-        return new GradeResult(attemptId, questionId, status, score, allGraded);
+    /** 身份与 CSRF 在 F 侧先校验；评分覆盖、发布后锁定、行锁和审计日志由 G 的同一事务负责。 */
+    GradeResult grade(long attemptId, long questionId, GradeRequest request, String csrfToken) {
+        identity.requireId();
+        identity.requireCsrf(csrfToken);
+        BigDecimal score = request == null ? null : request.score();
+        String feedback = request == null || request.feedback() == null ? null : request.feedback().trim();
+        var result = attemptService.gradeShortAnswer(attemptId, questionId, score, feedback);
+        return new GradeResult(attemptId, questionId, result.status(), score, "GRADED".equals(result.status()));
     }
 }

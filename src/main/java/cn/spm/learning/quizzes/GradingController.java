@@ -4,6 +4,7 @@ import cn.spm.learning.common.ApiResponse;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import static cn.spm.learning.quizzes.QuizDtos.*;
@@ -21,7 +22,8 @@ class GradingController {
     ApiResponse<GradeResult> grade(
             @PathVariable long attemptId,
             @PathVariable long questionId,
-            @RequestBody GradeRequest request) {
-        return ApiResponse.ok(grading.grade(attemptId, questionId, request));
+            @RequestBody GradeRequest request,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) {
+        return ApiResponse.ok(grading.grade(attemptId, questionId, request, token));
     }
 }

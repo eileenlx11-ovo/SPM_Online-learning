@@ -1,5 +1,6 @@
 package cn.spm.learning.quizzes;
 
+import cn.spm.learning.platform.AuditLog;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,11 +23,13 @@ class QuestionService {
     private final QuestionRepository questions;
     private final QuizIdentity identity;
     private final ObjectMapper json;
+    private final AuditLog audit;
 
-    QuestionService(QuestionRepository questions, QuizIdentity identity, ObjectMapper json) {
+    QuestionService(QuestionRepository questions, QuizIdentity identity, ObjectMapper json, AuditLog audit) {
         this.questions = questions;
         this.identity = identity;
         this.json = json;
+        this.audit = audit;
     }
 
     List<QuestionView> list(long courseId, Long chapterId, String type,
@@ -37,21 +40,30 @@ class QuestionService {
     }
 
     @Transactional
-    QuestionView create(long courseId, QuestionRequest request) {
+    QuestionView create(long courseId, QuestionRequest request, String csrfToken) {
         long teacherId = identity.requireTeacher(courseId);
+        identity.requireCsrf(csrfToken);
+        if (request == null) {
+            throw QuizException.invalid("请求体不能为空");
+        }
         Validated v = validate(courseId, request.chapterId(), request.type(), request.knowledgePoint(),
                 request.difficulty(), request.content(), request.options(), request.correctAnswer());
         long id = questions.insert(courseId, v.chapterId(), teacherId, v.type(), v.knowledgePoint(),
                 v.difficulty(), v.content(), v.optionsJson(), v.correctAnswer());
+        audit.record(teacherId, AuditLog.Action.CREATE, AuditLog.Target.QUESTION, id, true);
         return view(new QuestionRepository.Row(id, courseId, v.chapterId(), teacherId, v.type(),
                 v.knowledgePoint(), v.difficulty(), v.content(), v.optionsJson(), v.correctAnswer()));
     }
 
     @Transactional
-    QuestionView update(long questionId, QuestionPatch patch) {
+    QuestionView update(long questionId, QuestionPatch patch, String csrfToken) {
         QuestionRepository.Row existing = questions.findById(questionId)
                 .orElseThrow(() -> QuizException.notFound("题目不存在"));
-        identity.requireTeacher(existing.courseId());
+        long teacherId = identity.requireTeacher(existing.courseId());
+        identity.requireCsrf(csrfToken);
+        if (patch == null) {
+            throw QuizException.invalid("请求体不能为空");
+        }
 
         String type = patch.type() != null ? patch.type() : existing.type();
         String knowledgePoint = patch.knowledgePoint() != null ? patch.knowledgePoint() : existing.knowledgePoint();
@@ -65,6 +77,7 @@ class QuestionService {
                 difficulty, content, options, correctAnswer);
         questions.update(questionId, v.chapterId(), v.type(), v.knowledgePoint(), v.difficulty(),
                 v.content(), v.optionsJson(), v.correctAnswer());
+        audit.record(teacherId, AuditLog.Action.UPDATE, AuditLog.Target.QUESTION, questionId, true);
         return view(new QuestionRepository.Row(questionId, existing.courseId(), v.chapterId(),
                 existing.teacherId(), v.type(), v.knowledgePoint(), v.difficulty(), v.content(),
                 v.optionsJson(), v.correctAnswer()));
@@ -90,6 +103,9 @@ class QuestionService {
         }
         if (knowledgePoint == null || knowledgePoint.isBlank()) {
             throw QuizException.invalid("知识点不能为空");
+        }
+        if (knowledgePoint.trim().length() > 160) {
+            throw QuizException.invalid("知识点不能超过 160 个字符");
         }
         if (content == null || content.isBlank()) {
             throw QuizException.invalid("题干不能为空");

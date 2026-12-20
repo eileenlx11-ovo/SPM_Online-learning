@@ -1,7 +1,7 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, statusLabel, statusClass,
   formatPoints, formatDateTime, requireTeacher
-} from './common.js?v=20261217b';
+} from './common.js?v=20261220a';
 
 const state = {
   courseId: 1001,
@@ -125,7 +125,7 @@ async function loadAttempts() {
 
 function renderStats() {
   const total = state.attempts.length;
-  const pending = state.attempts.filter(attempt => attempt.status !== 'GRADED').length;
+  const pending = state.attempts.filter(attempt => attempt.status === 'SUBMITTED').length;
   const graded = total - pending;
   $('#grading-stats').innerHTML = `
     <span class="stat-chip">已交答卷<strong>${total}</strong></span>

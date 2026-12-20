@@ -1,5 +1,6 @@
 package cn.spm.learning.quizzes;
 
+import cn.spm.learning.platform.AuditLog;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,23 +20,27 @@ import static cn.spm.learning.quizzes.QuizDtos.*;
 @Service
 class QuizService {
     private static final BigDecimal MIN_POINTS = new BigDecimal("0.01");
+    private static final BigDecimal MAX_POINTS = new BigDecimal("99999.99");
 
     private final QuizRepository quizzes;
     private final QuestionRepository questions;
     private final QuizIdentity identity;
     private final ObjectMapper json;
+    private final AuditLog audit;
 
     QuizService(QuizRepository quizzes, QuestionRepository questions,
-                QuizIdentity identity, ObjectMapper json) {
+                QuizIdentity identity, ObjectMapper json, AuditLog audit) {
         this.quizzes = quizzes;
         this.questions = questions;
         this.identity = identity;
         this.json = json;
+        this.audit = audit;
     }
 
     @Transactional
-    QuizView create(long courseId, QuizCreateRequest request) {
+    QuizView create(long courseId, QuizCreateRequest request, String csrfToken) {
         long teacherId = identity.requireTeacher(courseId);
+        identity.requireCsrf(csrfToken);
         if (request == null) {
             throw QuizException.invalid("请求体不能为空");
         }
@@ -75,6 +80,9 @@ class QuizService {
             if (points.stripTrailingZeros().scale() > 2) {
                 throw QuizException.invalid("分值最多保留两位小数");
             }
+            if (points.compareTo(MAX_POINTS) > 0) {
+                throw QuizException.invalid("每题分值不能超过 99999.99");
+            }
             QuestionRepository.Row question = questions.findById(item.questionId())
                     .orElseThrow(() -> QuizException.notFound("题目不存在：" + item.questionId()));
             if (question.courseId() != courseId) {
@@ -91,6 +99,7 @@ class QuizService {
                     row.type(), row.knowledgePoint(), row.difficulty(), row.content(),
                     row.optionsJson(), row.correctAnswer());
         }
+        audit.record(teacherId, AuditLog.Action.CREATE, AuditLog.Target.QUIZ, quizId, true);
         return view(quizzes.findById(quizId).orElseThrow());
     }
 
@@ -108,10 +117,11 @@ class QuizService {
     }
 
     @Transactional
-    QuizView publish(long quizId) {
+    QuizView publish(long quizId, String csrfToken) {
         QuizRepository.Row row = quizzes.findById(quizId)
                 .orElseThrow(() -> QuizException.notFound("测验不存在"));
-        identity.requireTeacher(row.courseId());
+        long teacherId = identity.requireTeacher(row.courseId());
+        identity.requireCsrf(csrfToken);
         if (!"DRAFT".equals(row.status())) {
             throw QuizException.conflict("只有草稿测验可以发布");
         }
@@ -121,6 +131,7 @@ class QuizService {
         if (quizzes.publish(quizId, Instant.now()) == 0) {
             throw QuizException.conflict("只有草稿测验可以发布");
         }
+        audit.record(teacherId, AuditLog.Action.PUBLISH, AuditLog.Target.QUIZ, quizId, true);
         return view(quizzes.findById(quizId).orElseThrow());
     }
 

@@ -4,13 +4,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/** 批改页面读取答卷 answers 并保存简答得分。 */
+/** 批改页面只读答卷与答案；评分写入统一走 G 的 AttemptService。 */
 @Repository
 class GradingRepository {
     private final JdbcClient db;
@@ -78,7 +77,7 @@ class GradingRepository {
                        (SELECT COALESCE(SUM(score), 0) FROM answers WHERE attempt_id = a.id) AS total_score,
                        (SELECT COUNT(*) FROM answers WHERE attempt_id = a.id AND score IS NULL) AS pending_count
                 FROM attempts a JOIN users u ON u.id = a.student_id
-                WHERE a.quiz_id = ?
+                WHERE a.quiz_id = ? AND a.status <> 'DRAFT'
                 ORDER BY a.submitted_at, a.id
                 """).params(quizId).query((rs, rowNum) -> new SummaryRow(
                         rs.getLong("id"),
@@ -90,16 +89,6 @@ class GradingRepository {
                         rs.getLong("pending_count"))).list();
     }
 
-    Optional<AnswerRow> findAnswer(long attemptId, long questionId) {
-        return db.sql("""
-                SELECT ans.question_id, qq.type, qq.content, ans.answer_text,
-                       ans.points, ans.score, ans.feedback, qq.correct_answer
-                FROM answers ans
-                JOIN quiz_questions qq ON qq.quiz_id = ans.quiz_id AND qq.question_id = ans.question_id
-                WHERE ans.attempt_id = ? AND ans.question_id = ?
-                """).params(attemptId, questionId).query(this::mapAnswer).optional();
-    }
-
     List<AnswerRow> findAnswers(long attemptId) {
         return db.sql("""
                 SELECT ans.question_id, qq.type, qq.content, ans.answer_text,
@@ -109,23 +98,6 @@ class GradingRepository {
                 WHERE ans.attempt_id = ?
                 ORDER BY qq.position_no
                 """).params(attemptId).query(this::mapAnswer).list();
-    }
-
-    void updateGrade(long attemptId, long questionId, BigDecimal score, String feedback) {
-        db.sql("UPDATE answers SET score = ?, feedback = ? WHERE attempt_id = ? AND question_id = ?")
-                .params(score, feedback, attemptId, questionId).update();
-    }
-
-    long countUngraded(long attemptId) {
-        return db.sql("SELECT COUNT(*) FROM answers WHERE attempt_id = ? AND score IS NULL")
-                .params(attemptId).query(Long.class).single();
-    }
-
-    int markGraded(long attemptId, Instant now) {
-        return db.sql("""
-                UPDATE attempts SET status = 'GRADED', graded_at = ?
-                WHERE id = ? AND status = 'SUBMITTED'
-                """).params(Timestamp.from(now), attemptId).update();
     }
 
     private AnswerRow mapAnswer(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {

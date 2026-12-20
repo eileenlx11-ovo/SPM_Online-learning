@@ -1,30 +1,30 @@
 package cn.spm.learning.quizzes;
 
 import cn.spm.learning.accounts.CurrentUser;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 当前身份与课程权限入口。
- * CurrentUser 由 B 提供，正式会话合并前在 mysql 环境可能不存在，因此用 ObjectProvider 延迟取。
+ * 当前身份、CSRF 与课程权限入口。
+ * 身份和会话校验统一委托给 B 提供的 CurrentUser。
  */
 @Component
 class QuizIdentity {
-    private final ObjectProvider<CurrentUser> currentUser;
+    private final CurrentUser currentUser;
     private final JdbcClient db;
 
-    QuizIdentity(ObjectProvider<CurrentUser> currentUser, JdbcClient db) {
+    QuizIdentity(CurrentUser currentUser, JdbcClient db) {
         this.currentUser = currentUser;
         this.db = db;
     }
 
     long requireId() {
-        CurrentUser user = currentUser.getIfAvailable();
-        if (user == null) {
-            throw QuizException.unauthenticated();
-        }
-        return user.requireId();
+        return currentUser.requireId();
+    }
+
+    /** 写操作在确认身份后校验 CSRF 令牌。 */
+    void requireCsrf(String token) {
+        currentUser.requireCsrf(token);
     }
 
     /** 教师必须是该课程成员，学生和管理员不能调用教师接口。 */
@@ -48,8 +48,9 @@ class QuizIdentity {
     private void requireMember(long courseId, long userId) {
         boolean member = db.sql("SELECT COUNT(*) FROM course_members WHERE course_id = ? AND user_id = ?")
                 .params(courseId, userId).query(Long.class).single() > 0;
+        // 非成员按不存在处理，避免暴露其他课程的对象是否存在
         if (!member) {
-            throw QuizException.forbidden("你不是该课程的成员");
+            throw QuizException.notFound("课程不存在或你不是该课程的成员");
         }
     }
 

@@ -1,7 +1,7 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
   statusLabel, statusClass, formatPoints, formatDateTime, numberOrNull, requireTeacher, loadChapters
-} from './common.js?v=20261217b';
+} from './common.js?v=20261220a';
 
 const state = {
   courseId: 1001,

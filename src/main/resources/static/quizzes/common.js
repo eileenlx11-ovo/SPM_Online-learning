@@ -91,12 +91,33 @@ export function showMessage(text, error = false) {
   }
 }
 
+let csrfToken = '';
+
+/** 从 B 的会话接口取得当前会话的 CSRF 令牌，写请求统一放在 X-CSRF-Token 头里。 */
+async function refreshCsrf() {
+  const response = await fetch('/api/v1/auth/session', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) {
+    csrfToken = '';
+    return '';
+  }
+  const body = await response.json().catch(() => null);
+  csrfToken = body?.data?.csrfToken || '';
+  return csrfToken;
+}
+
 export async function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
   const headers = { ...(options.headers || {}) };
   if (options.body) {
     headers['Content-Type'] = 'application/json';
   }
-  const response = await fetch('/api/v1' + path, { ...options, headers });
+  if (method !== 'GET' && method !== 'HEAD' && !headers['X-CSRF-Token']) {
+    if (!csrfToken) await refreshCsrf();
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  }
+  const response = await fetch('/api/v1' + path, {
+    ...options, method, headers, credentials: 'same-origin', cache: 'no-store'
+  });
   let body;
   try {
     body = await response.json();
@@ -153,6 +174,7 @@ export async function requireTeacher() {
   let me;
   try {
     me = await api('/me');
+    await refreshCsrf();
   } catch (error) {
     throw new Error('读取当前身份失败：' + error.message);
   }
