@@ -712,6 +712,21 @@ class AssignmentModuleTest {
                             .contentType(MediaType.APPLICATION_JSON).content(json(body))))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("CONFLICT"));
+            // 归档后也不能修改作业或上传新附件
+            mock.perform(as(TEACHER, patch("/api/v1/assignments/{id}", assignmentId)
+                            .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("title", "归档后改名")))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("课程已归档，不能修改作业"));
+            int filesBeforeArchiveUpload = jdbc.queryForObject("SELECT COUNT(*) FROM stored_files", Integer.class);
+            mock.perform(as(TEACHER, multipart("/api/v1/courses/{courseId}/assignments/attachments", 1002L)
+                            .file(new MockMultipartFile("file", "归档后附件.pdf", "application/pdf",
+                                    "归档后上传的附件".getBytes(StandardCharsets.UTF_8)))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("课程已归档，不能上传附件"));
+            assertThat(jdbc.queryForObject("SELECT title FROM assignments WHERE id = ?", String.class, assignmentId))
+                    .isEqualTo("归档课程作业");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stored_files", Integer.class))
+                    .isEqualTo(filesBeforeArchiveUpload);
             MvcResult blocked = submitRaw(STUDENT_B, assignmentId, "归档后.pdf", "归档后提交".getBytes(StandardCharsets.UTF_8));
             assertThat(blocked.getResponse().getStatus()).isEqualTo(409);
             assertThat(blocked.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("归档");

@@ -91,7 +91,10 @@ class AssignmentService {
     @Transactional
     AssignmentView update(long assignmentId, UpdateRequest request, AssignmentAccess.Actor actor) {
         AssignmentRepository.AssignmentRow row = requireAssignment(assignmentId);
-        access.requireTeacherOfCourse(row.courseId(), actor);
+        AssignmentRepository.CourseRow course = access.requireTeacherOfCourse(row.courseId(), actor);
+        if ("ARCHIVED".equals(course.status())) {
+            throw ApiException.conflict("课程已归档，不能修改作业");
+        }
         if (request == null || (request.title() == null && request.description() == null && request.dueAt() == null
                 && request.maxScore() == null && request.attachmentFileId() == null)) {
             throw ApiException.invalid("没有需要修改的内容");
@@ -142,7 +145,10 @@ class AssignmentService {
 
     /** 教师上传作业附件，返回 fileId 供发布作业时引用。文件不超过 30 MB。 */
     StoredFileInfo uploadAttachment(long courseId, MultipartFile file, AssignmentAccess.Actor actor) {
-        access.requireTeacherOfCourse(courseId, actor);
+        AssignmentRepository.CourseRow course = access.requireTeacherOfCourse(courseId, actor);
+        if ("ARCHIVED".equals(course.status())) {
+            throw ApiException.conflict("课程已归档，不能上传附件");
+        }
         if (file == null) {
             throw ApiException.invalid("请选择要上传的附件");
         }
