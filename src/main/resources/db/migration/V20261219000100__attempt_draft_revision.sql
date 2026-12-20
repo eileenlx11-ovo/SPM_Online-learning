@@ -1,0 +1,1 @@
+ALTER TABLE attempts ADD COLUMN draft_revision BIGINT NOT NULL DEFAULT 0;
