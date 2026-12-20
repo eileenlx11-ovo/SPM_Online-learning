@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>批改简答 · 出卷与阅卷 · SPM 在线学习</title>
+  <link rel="stylesheet" href="styles.css?v=20261217b">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark" aria-hidden="true">SPM</span>
+      <span class="brand-text"><strong>出卷与阅卷</strong><small>SPM 在线学习 · 教师工作台</small></span>
+    </a>
+    <nav id="page-nav" class="main-nav" aria-label="教师功能导航" hidden>
+      <a href="index.html">题库管理</a>
+      <a href="compose.html">组卷与发布</a>
+      <a href="grading.html" class="active">批改简答</a>
+    </nav>
+    <div class="topbar-right">
+      <div id="who" class="user-chip" hidden></div>
+      <a class="ghost-link" href="/">返回工作台</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="message" class="notice" hidden></div>
+
+  <section id="app" hidden>
+    <div class="page-head">
+      <div>
+        <h1>批改简答</h1>
+        <p class="page-sub">查看学生作答：客观题已自动判分，简答题由教师评分并填写评语。</p>
+      </div>
+    </div>
+
+    <div class="card grading-toolbar">
+      <label class="inline-field">测验
+        <select id="grading-quiz-id"></select>
+      </label>
+      <button type="button" id="grading-load" class="btn-secondary">刷新答卷</button>
+      <div id="grading-stats" class="stats"></div>
+    </div>
+
+    <div class="grading-layout">
+      <div class="card attempts-pane">
+        <div class="card-head">
+          <h2>学生答卷</h2>
+          <span id="attempt-count" class="meta-text"></span>
+        </div>
+        <div id="grading-list" class="attempt-list"></div>
+      </div>
+
+      <div class="card detail-pane">
+        <div id="grading-detail">
+          <div class="empty">
+            <div class="empty-icon">✎</div>
+            <strong>正在加载答卷…</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="grading.js?v=20261217b"></script>
+</body>
+</html>

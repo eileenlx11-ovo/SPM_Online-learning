@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>题库管理 · 出卷与阅卷 · SPM 在线学习</title>
+  <link rel="stylesheet" href="styles.css?v=20261217b">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark" aria-hidden="true">SPM</span>
+      <span class="brand-text"><strong>出卷与阅卷</strong><small>SPM 在线学习 · 教师工作台</small></span>
+    </a>
+    <nav id="page-nav" class="main-nav" aria-label="教师功能导航" hidden>
+      <a href="index.html" class="active">题库管理</a>
+      <a href="compose.html">组卷与发布</a>
+      <a href="grading.html">批改简答</a>
+    </nav>
+    <div class="topbar-right">
+      <div id="who" class="user-chip" hidden></div>
+      <a class="ghost-link" href="/">返回工作台</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="message" class="notice" hidden></div>
+
+  <section id="app" hidden>
+    <div class="page-head">
+      <div>
+        <h1>题库管理</h1>
+        <p class="page-sub">维护课程题目，支持单选、判断、简答三类题型，可按章节、题型、难度和知识点筛选。</p>
+      </div>
+      <div class="page-actions">
+        <label class="inline-field">课程
+          <select id="q-course">
+            <option value="1001">项目过程管理</option>
+            <option value="1002">项目管理实践</option>
+          </select>
+        </label>
+        <button type="button" id="question-new" class="btn-primary">＋ 新增题目</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <form id="question-filter" class="toolbar">
+        <label>章节
+          <select id="q-chapter"><option value="">全部章节</option></select>
+        </label>
+        <label>题型
+          <select id="q-type">
+            <option value="">全部题型</option>
+            <option value="SINGLE">单选题</option>
+            <option value="TRUE_FALSE">判断题</option>
+            <option value="SHORT">简答题</option>
+          </select>
+        </label>
+        <label>难度
+          <select id="q-difficulty">
+            <option value="">全部难度</option>
+            <option value="EASY">简单</option>
+            <option value="MEDIUM">中等</option>
+            <option value="HARD">困难</option>
+          </select>
+        </label>
+        <label class="grow">知识点
+          <input id="q-knowledge" placeholder="输入知识点关键词">
+        </label>
+        <div class="toolbar-actions">
+          <button type="submit" class="btn-secondary">筛选</button>
+          <button type="button" id="question-filter-reset" class="btn-ghost">重置</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>题目列表</h2>
+        <span id="question-count" class="meta-text"></span>
+      </div>
+      <div id="question-list" class="table-wrap"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="question-dialog" class="modal" aria-labelledby="question-form-title">
+  <form id="question-form" novalidate>
+    <div class="modal-head">
+      <div>
+        <h2 id="question-form-title">新增题目</h2>
+        <p class="page-sub">带 <span class="req">*</span> 为必填项</p>
+      </div>
+      <button type="button" class="icon-btn" id="question-close" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="question-form-error" class="notice error form-error" hidden></div>
+      <input type="hidden" id="question-id">
+
+      <div class="field">
+        <span class="field-label">题型 <span class="req">*</span></span>
+        <div class="segmented" id="question-type-tabs" role="group" aria-label="选择题型">
+          <button type="button" data-type="SINGLE" class="active">单选题</button>
+          <button type="button" data-type="TRUE_FALSE">判断题</button>
+          <button type="button" data-type="SHORT">简答题</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <label class="field">所属章节
+          <select id="question-chapter"></select>
+        </label>
+      </div>
+      <div class="form-grid form-grid-2">
+        <label class="field">知识点 <span class="req">*</span>
+          <input id="question-knowledge" placeholder="如：工作分解结构">
+        </label>
+        <label class="field">难度
+          <select id="question-difficulty">
+            <option value="EASY">简单</option>
+            <option value="MEDIUM">中等</option>
+            <option value="HARD">困难</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field">题干 <span class="req">*</span>
+        <textarea id="question-content" rows="3" placeholder="请输入题目内容"></textarea>
+      </label>
+
+      <div class="field" id="single-options-field">
+        <span class="field-label">选项与正确答案 <span class="req">*</span></span>
+        <p class="field-hint">点击选项左侧的圆圈设为正确答案，至少填写两个选项。</p>
+        <div id="option-rows"></div>
+        <button type="button" class="btn-ghost btn-sm" id="option-add">＋ 添加选项</button>
+      </div>
+
+      <div class="field" id="tf-answer-field" hidden>
+        <span class="field-label">正确答案 <span class="req">*</span></span>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="judge" value="TRUE" checked><span>正确 TRUE</span></label>
+          <label class="choice-card"><input type="radio" name="judge" value="FALSE"><span>错误 FALSE</span></label>
+        </div>
+      </div>
+
+      <div class="field short-note" id="short-answer-field" hidden>
+        <span class="field-label">批改方式</span>
+        <p class="field-hint">简答题不需要预设标准答案，学生提交后由教师在「批改简答」中打分并填写评语。</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-secondary" id="question-cancel">取消</button>
+      <button type="submit" class="btn-primary" id="question-submit">保存题目</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="questions.js?v=20261217b"></script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组卷与发布 · 出卷与阅卷 · SPM 在线学习</title>
+  <link rel="stylesheet" href="styles.css?v=20261217b">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark" aria-hidden="true">SPM</span>
+      <span class="brand-text"><strong>出卷与阅卷</strong><small>SPM 在线学习 · 教师工作台</small></span>
+    </a>
+    <nav id="page-nav" class="main-nav" aria-label="教师功能导航" hidden>
+      <a href="index.html">题库管理</a>
+      <a href="compose.html" class="active">组卷与发布</a>
+      <a href="grading.html">批改简答</a>
+    </nav>
+    <div class="topbar-right">
+      <div id="who" class="user-chip" hidden></div>
+      <a class="ghost-link" href="/">返回工作台</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="message" class="notice" hidden></div>
+
+  <section id="app" hidden>
+    <div class="page-head">
+      <div>
+        <h1>组卷与发布</h1>
+        <p class="page-sub">从题库挑选题目、设置分值与限交次数，保存草稿后发布给学生。</p>
+      </div>
+      <div class="page-actions">
+        <label class="inline-field">课程
+          <select id="compose-course">
+            <option value="1001">项目过程管理</option>
+            <option value="1002">项目管理实践</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>本课程测验</h2>
+        <button type="button" class="btn-ghost btn-sm" id="quiz-refresh">刷新列表</button>
+      </div>
+      <div id="quiz-list" class="table-wrap"></div>
+    </div>
+
+    <div class="section-title">
+      <h2>新建测验</h2>
+      <p class="page-sub">左侧从题库勾选题目并设置每题分值，右侧填写试卷信息、预览总分并保存。</p>
+    </div>
+
+    <div class="builder">
+      <div class="card picker-card">
+        <div class="card-head">
+          <h2>① 从题库选题</h2>
+          <span id="picker-count" class="meta-text"></span>
+        </div>
+        <div class="toolbar toolbar-compact">
+          <label>章节
+            <select id="pick-chapter"><option value="">全部章节</option></select>
+          </label>
+          <label>题型
+            <select id="pick-type">
+              <option value="">全部题型</option>
+              <option value="SINGLE">单选题</option>
+              <option value="TRUE_FALSE">判断题</option>
+              <option value="SHORT">简答题</option>
+            </select>
+          </label>
+          <label>难度
+            <select id="pick-difficulty">
+              <option value="">全部难度</option>
+              <option value="EASY">简单</option>
+              <option value="MEDIUM">中等</option>
+              <option value="HARD">困难</option>
+            </select>
+          </label>
+          <label class="grow">知识点
+            <input id="pick-knowledge" placeholder="输入关键词筛选">
+          </label>
+        </div>
+        <div id="compose-questions" class="pick-list"><p class="loading">正在加载题库…</p></div>
+      </div>
+
+      <div class="card paper-card">
+        <div class="card-head">
+          <h2>② 试卷设置与预览</h2>
+        </div>
+        <form id="quiz-form" novalidate>
+          <label class="field">测验标题 <span class="req">*</span>
+            <input id="quiz-title" maxlength="160" placeholder="例如：第一章 章节测验">
+          </label>
+          <div class="form-grid form-grid-2">
+            <label class="field">所属章节
+              <select id="quiz-chapter"></select>
+            </label>
+            <label class="field">限交次数 <span class="req">*</span>
+              <input id="quiz-attempts" type="number" min="1" step="1" value="1">
+            </label>
+          </div>
+          <p class="field-hint">限交次数用于防作弊：达到次数上限后，学生不能再提交新的答卷。</p>
+          <label class="field">作答要求
+            <textarea id="quiz-requirements" rows="2" placeholder="作答说明（可选）"></textarea>
+          </label>
+
+          <div class="picked-head">
+            <span class="field-label">已选题目</span>
+            <span id="picked-count" class="meta-text">0 题</span>
+          </div>
+          <div id="picked-list" class="picked-list"></div>
+
+          <div class="total-bar">
+            <span>试卷总分</span>
+            <strong id="quiz-total">0</strong>
+            <em>分</em>
+          </div>
+          <button type="submit" class="btn-primary btn-block" id="quiz-submit">保存为草稿</button>
+          <p class="field-hint center">保存后为草稿状态，仅教师可见；确认无误后在测验列表中发布。</p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="compose.js?v=20261217b"></script>
+</body>
+</html>
