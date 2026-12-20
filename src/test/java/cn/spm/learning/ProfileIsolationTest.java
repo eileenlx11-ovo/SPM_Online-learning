@@ -18,7 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:isolation;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
         "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa", "spring.datasource.password="
+        "spring.datasource.username=sa", "spring.datasource.password=",
+        "spm.admin.password=FixtureOnly123"
 })
 @ActiveProfiles("mysql")
 @AutoConfigureMockMvc
@@ -26,9 +27,19 @@ class ProfileIsolationTest {
     @Test
     void noLocalFixtures(@Autowired ApplicationContext context, @Autowired JdbcTemplate db,
                          @Autowired MockMvc http) throws Exception {
-        assertThat(context.getBeansOfType(CurrentUser.class)).isEmpty();
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM users", Integer.class)).isZero();
-        http.perform(get("/api/v1/me")).andExpect(status().isNotFound());
-        http.perform(get("/")).andExpect(status().isNotFound());
+        assertThat(context.getBeansOfType(CurrentUser.class)).hasSize(1);
+        assertThat(db.queryForList("SELECT role FROM users", String.class)).containsExactly("ADMIN");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM courses", Integer.class)).isZero();
+        http.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
+        http.perform(get("/api/v1/me/grades/5001")).andExpect(status().isUnauthorized());
+        http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/auth/init-admin"))
+                .andExpect(status().isNotFound());
+        var admin = TestAccounts.login(http, "admin");
+        http.perform(get("/api/v1/auth/session").session(admin.session())).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.csrfToken")
+                        .value(admin.csrf()));
+        http.perform(get("/dev.js")).andExpect(status().isNotFound());
+        http.perform(get("/platform/index.html")).andExpect(status().isOk());
+        http.perform(get("/")).andExpect(status().is3xxRedirection());
     }
 }

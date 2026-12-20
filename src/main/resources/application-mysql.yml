@@ -7,6 +7,18 @@ spring:
   sql:
     init:
       mode: never
-  web:
-    resources:
-      add-mappings: false
+
+spm:
+  storage-root: ${SPM_STORAGE_ROOT:./uploads}
+  admin:
+    login: ${SPM_ADMIN_LOGIN:admin}
+    password: ${SPM_ADMIN_PASSWORD:}
+
+server:
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SPM_HTTPS:true}
