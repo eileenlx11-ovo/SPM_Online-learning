@@ -1,14 +1,34 @@
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-export const COURSES = [
-  { id: 1001, title: '项目过程管理' },
-  { id: 1002, title: '项目管理实践' }
-];
+let courseCache = [];
 
 export function courseTitle(courseId) {
-  const found = COURSES.find(course => course.id === Number(courseId));
+  const found = courseCache.find(course => Number(course.id) === Number(courseId));
   return found ? found.title : `课程 #${courseId}`;
+}
+
+/** 课程列表来自 A 的课程接口；教师端只保留当前教师参与的课程。 */
+export async function loadTeacherCourses(me) {
+  const rows = await api('/courses');
+  if (!Array.isArray(rows)) {
+    courseCache = [];
+    return courseCache;
+  }
+  const checked = await Promise.all(rows.map(async course => {
+    try {
+      const detail = await api(`/courses/${course.id}`);
+      const teaches = Array.isArray(detail.team)
+        && detail.team.some(member => Number(member.userId) === Number(me.id));
+      return teaches ? { id: Number(course.id), title: course.title } : null;
+    } catch {
+      // 单个课程读取失败时跳过，不影响其他课程显示
+      return null;
+    }
+  }));
+  // 按课程编号升序排列，默认选中第一门（与基准课程 1001 的顺序一致）
+  courseCache = checked.filter(Boolean).sort((left, right) => left.id - right.id);
+  return courseCache;
 }
 
 export function esc(value) {
@@ -130,12 +150,7 @@ export async function api(path, options = {}) {
   return body.data;
 }
 
-/* ---------- 章节：A 的章节接口未接入时回退本地示例章节 ---------- */
-
-const FALLBACK_CHAPTERS = {
-  1001: [{ id: 1101, title: '项目范围管理' }],
-  1002: []
-};
+/* ---------- 章节：直接读取 A 的章节接口 ---------- */
 
 const chapterCache = new Map();
 
@@ -144,18 +159,10 @@ export async function loadChapters(courseId) {
   if (chapterCache.has(key)) {
     return chapterCache.get(key);
   }
-  let rows = [];
-  try {
-    const remote = await api(`/courses/${key}/chapters`);
-    if (Array.isArray(remote)) {
-      rows = remote.map(item => ({ id: Number(item.id), title: item.title }));
-    }
-  } catch {
-    // 章节接口由 A 负责，未实现时使用本地示例章节，接入后自动生效
-  }
-  if (!rows.length) {
-    rows = FALLBACK_CHAPTERS[key] || [];
-  }
+  const remote = await api(`/courses/${key}/chapters`);
+  const rows = Array.isArray(remote)
+    ? remote.map(item => ({ id: Number(item.id), title: item.title }))
+    : [];
   chapterCache.set(key, rows);
   return rows;
 }

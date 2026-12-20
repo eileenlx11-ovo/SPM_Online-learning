@@ -1072,6 +1072,10 @@ dialog.modal::backdrop {
   max-width: 100%;
 }
 
+.grading-toolbar .inline-field select#grading-course {
+  min-width: 200px;
+}
+
 .stats {
   display: flex;
   gap: 8px;

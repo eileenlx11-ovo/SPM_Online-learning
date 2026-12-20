@@ -1,10 +1,10 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, statusLabel, statusClass,
-  formatPoints, formatDateTime, requireTeacher
-} from './common.js?v=20261220a';
+  formatPoints, formatDateTime, requireTeacher, loadTeacherCourses
+} from './common.js?v=20261220b';
 
 const state = {
-  courseId: 1001,
+  courseId: null,
   quizzes: [],
   quizId: null,
   attempts: [],
@@ -15,14 +15,27 @@ function roundTwo(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function initCourse() {
+/** 用当前教师参与的课程填充下拉，并读取 URL 中合法的 courseId。 */
+function initCourses(courses) {
+  const select = $('#grading-course');
+  if (!courses.length) {
+    state.courseId = null;
+    select.innerHTML = '<option value="">暂无可管理课程</option>';
+    return false;
+  }
+  select.innerHTML = courses.map(course =>
+    `<option value="${course.id}">${esc(course.title)}</option>`).join('');
   const param = Number(new URLSearchParams(location.search).get('courseId'));
-  if (Number.isInteger(param) && param > 0) state.courseId = param;
+  const target = courses.find(course => course.id === param) || courses[0];
+  state.courseId = target.id;
+  select.value = String(target.id);
+  return true;
 }
 
 /* ---------- 测验下拉与答卷列表 ---------- */
 
 async function loadQuizzes() {
+  if (!state.courseId) return;
   const select = $('#grading-quiz-id');
   const previous = select.value;
   let rows;
@@ -341,6 +354,16 @@ async function saveGrade(attemptId, questionId, button) {
 /* ---------- 事件绑定与启动 ---------- */
 
 function bindEvents() {
+  $('#grading-course').addEventListener('change', () => {
+    state.courseId = Number($('#grading-course').value) || null;
+    state.selectedAttemptId = null;
+    state.quizzes = [];
+    state.attempts = [];
+    renderStats();
+    renderAttempts();
+    renderDetailEmpty('正在加载测验…', '请稍候。');
+    loadQuizzes();
+  });
   $('#grading-quiz-id').addEventListener('change', () => {
     state.selectedAttemptId = null;
     renderDetailEmpty('正在加载答卷…', '正在读取该测验的学生答卷。');
@@ -354,10 +377,17 @@ function bindEvents() {
 }
 
 async function boot() {
-  initCourse();
   bindEvents();
   try {
-    await requireTeacher();
+    const me = await requireTeacher();
+    const courses = await loadTeacherCourses(me);
+    if (!initCourses(courses)) {
+      renderStats();
+      renderAttempts();
+      renderDetailEmpty('暂无可管理的课程', '当前账号还没有被加入任何课程，请联系管理员在课程团队中添加你。');
+      showMessage('当前账号还没有可管理的课程，请联系管理员将你加入课程。');
+      return;
+    }
     await loadQuizzes();
   } catch (error) {
     showMessage(error.message, true);

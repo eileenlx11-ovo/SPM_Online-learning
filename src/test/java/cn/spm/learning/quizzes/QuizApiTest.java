@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -152,11 +154,13 @@ class QuizApiTest {
 
     @Test
     void quizAssemblyCalculatesTotalAndRejectsInvalidQuestions() throws Exception {
-        long quizId = createQuiz(1001, """
-                {"title":"1.3.4 模拟组卷","requirements":"模拟要求","chapterId":1101,"maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":30},{"questionId":4012,"points":20},
-                              {"questionId":4013,"points":50}]}
-                """);
+        long single = createSingle("组卷单选题", "组卷知识点");
+        long judge = createJudge("组卷判断题", "组卷知识点");
+        long shortQ = createShort("组卷简答题", "组卷知识点");
+        long quizId = createQuiz(1001, quizBody("1.3.4 模拟组卷", List.of(
+                Map.of("questionId", single, "points", 30),
+                Map.of("questionId", judge, "points", 20),
+                Map.of("questionId", shortQ, "points", 50))));
         assertThat(db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE actor_id = 2 AND action = 'CREATE' "
                 + "AND target_type = 'QUIZ' AND target_id = ?", Long.class, quizId)).isOne();
 
@@ -167,32 +171,23 @@ class QuizApiTest {
                 .andExpect(jsonPath("$.data.questionCount").value(3))
                 .andExpect(jsonPath("$.data.maxAttempts").value(1));
 
-        String duplicate = """
-                {"title":"重复题","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":10},{"questionId":4011,"points":20}]}
-                """;
-        expectBadQuiz(1001, duplicate);
-        expectBadQuiz(1001, """
-                {"title":"零分题","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":0}]}
+        expectBadQuiz(1001, quizBody("重复题", List.of(
+                Map.of("questionId", single, "points", 10),
+                Map.of("questionId", single, "points", 20))));
+        expectBadQuiz(1001, quizBody("零分题", List.of(
+                Map.of("questionId", single, "points", 0))));
+        expectBadQuiz(1001, quizBody("超上限分值", List.of(
+                Map.of("questionId", single, "points", 100000))));
+        expectBadQuiz(1001, quizBody("三位小数", List.of(
+                Map.of("questionId", single, "points", 10.123))));
+        long otherCourseQuestion = createQuestion(1002, """
+                {"type":"SINGLE","knowledgePoint":"实践知识点","difficulty":"EASY","content":"实践课单选题",
+                 "options":["选项一","选项二"],"correctAnswer":"A"}
                 """);
-        expectBadQuiz(1001, """
-                {"title":"超上限分值","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":100000}]}
-                """);
-        expectBadQuiz(1001, """
-                {"title":"三位小数","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":10.123}]}
-                """);
-        expectBadQuiz(1002, """
-                {"title":"跨课程题目","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":10}]}
-                """);
+        expectBadQuiz(1001, quizBody("跨课程题目", List.of(
+                Map.of("questionId", otherCourseQuestion, "points", 10))));
 
-        String valid = """
-                {"title":"缺少令牌","requirements":"","maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":10}]}
-                """;
+        String valid = quizBody("缺少令牌", List.of(Map.of("questionId", single, "points", 10)));
         mvc.perform(post("/api/v1/courses/1001/quizzes").session(teacher.session())
                         .contentType(MediaType.APPLICATION_JSON).content(valid))
                 .andExpect(status().isForbidden());
@@ -201,27 +196,27 @@ class QuizApiTest {
                 .andExpect(status().isUnauthorized());
 
         mvc.perform(write(student, post("/api/v1/courses/1001/quizzes"))
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"title":"学生不能组卷","requirements":"","maxAttempts":1,
-                                 "questions":[{"questionId":4011,"points":10}]}
-                                """))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(quizBody("学生不能组卷", List.of(Map.of("questionId", single, "points", 10)))))
                 .andExpect(status().isForbidden());
 
         // 组卷时复制快照，之后修改题库不影响已建试卷
-        db.update("UPDATE questions SET content = '修改后的题库题干' WHERE id = 4011");
+        db.update("UPDATE questions SET content = '修改后的题库题干' WHERE id = ?", single);
         mvc.perform(get("/api/v1/quizzes/" + quizId + "/questions").session(teacher.session()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].content").value("1.3.4.1 模拟单选题（知识点一）"))
+                .andExpect(jsonPath("$.data[0].content").value("组卷单选题"))
                 .andExpect(jsonPath("$.data[0].correctAnswer").value("A"));
     }
 
     @Test
     void publishHidesDraftAndHidesAnswersFromStudents() throws Exception {
-        long quizId = createQuiz(1001, """
-                {"title":"1.3.4 模拟发布","requirements":"模拟要求","chapterId":1101,"maxAttempts":1,
-                 "questions":[{"questionId":4011,"points":30},{"questionId":4012,"points":20},
-                              {"questionId":4013,"points":50}]}
-                """);
+        long single = createSingle("发布单选题", "发布知识点");
+        long judge = createJudge("发布判断题", "发布知识点");
+        long shortQ = createShort("发布简答题", "发布知识点");
+        long quizId = createQuiz(1001, quizBody("1.3.4 模拟发布", List.of(
+                Map.of("questionId", single, "points", 30),
+                Map.of("questionId", judge, "points", 20),
+                Map.of("questionId", shortQ, "points", 50))));
 
         mvc.perform(get("/api/v1/quizzes/" + quizId).session(student.session()))
                 .andExpect(status().isNotFound());
@@ -248,7 +243,7 @@ class QuizApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(3))
                 .andExpect(jsonPath("$.data[0].type").value("SINGLE"))
-                .andExpect(jsonPath("$.data[0].content").value("1.3.4.1 模拟单选题（知识点一）"))
+                .andExpect(jsonPath("$.data[0].content").value("发布单选题"))
                 .andExpect(jsonPath("$.data[0].options.length()").value(4))
                 .andExpect(jsonPath("$.data[?(@.correctAnswer != null)]").isEmpty());
 
@@ -276,10 +271,10 @@ class QuizApiTest {
 
     @Test
     void gradingValidatesScoreAndDelegatesToG() throws Exception {
-        long quizId = publishedQuiz();
-        seedSubmittedAttempt(quizId);
+        PublishedQuiz quiz = publishedQuiz();
+        seedSubmittedAttempt(quiz);
 
-        mvc.perform(get("/api/v1/quizzes/" + quizId + "/attempts").session(teacher.session()))
+        mvc.perform(get("/api/v1/quizzes/" + quiz.quizId() + "/attempts").session(teacher.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(5103))
@@ -287,22 +282,22 @@ class QuizApiTest {
                 .andExpect(jsonPath("$.data[0].pendingCount").value(1))
                 .andExpect(jsonPath("$.data[0].totalScore").value(30.0));
 
-        mvc.perform(get("/api/v1/quizzes/" + quizId + "/attempts/5103").session(teacher.session()))
+        mvc.perform(get("/api/v1/quizzes/" + quiz.quizId() + "/attempts/5103").session(teacher.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.answers.length()").value(3))
                 .andExpect(jsonPath("$.data.answers[2].type").value("SHORT"))
                 .andExpect(jsonPath("$.data.answers[2].score").doesNotExist());
 
-        mvc.perform(put("/api/v1/attempts/5103/questions/4016/grade").session(teacher.session())
+        mvc.perform(put("/api/v1/attempts/5103/questions/" + quiz.shortId() + "/grade").session(teacher.session())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"score\":40}"))
                 .andExpect(status().isForbidden());
-        grade(student, 5103, 4016, "{\"score\":40}", 403);
-        grade(teacher, 5103, 4016, "{\"score\":51,\"feedback\":\"超分\"}", 400);
-        grade(teacher, 5103, 4016, "{\"score\":-1}", 400);
-        grade(teacher, 5103, 4014, "{\"score\":10}", 400);
-        grade(teacher, 5103, 4016, "{\"score\":40,\"feedback\":\"" + "长".repeat(20001) + "\"}", 400);
+        grade(student, 5103, quiz.shortId(), "{\"score\":40}", 403);
+        grade(teacher, 5103, quiz.shortId(), "{\"score\":51,\"feedback\":\"超分\"}", 400);
+        grade(teacher, 5103, quiz.shortId(), "{\"score\":-1}", 400);
+        grade(teacher, 5103, quiz.singleId(), "{\"score\":10}", 400);
+        grade(teacher, 5103, quiz.shortId(), "{\"score\":40,\"feedback\":\"" + "长".repeat(20001) + "\"}", 400);
 
-        mvc.perform(write(teacher, put("/api/v1/attempts/5103/questions/4016/grade"))
+        mvc.perform(write(teacher, put("/api/v1/attempts/5103/questions/" + quiz.shortId() + "/grade"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"score\":40,\"feedback\":\"模拟评语\"}"))
                 .andExpect(status().isOk())
@@ -316,14 +311,14 @@ class QuizApiTest {
                 + "AND target_type = 'GRADE' AND target_id = 5103 AND success = TRUE", Long.class)).isPositive();
 
         // 覆盖保存而不是累加：30 + 0 + 40 = 70，再次改为 35 后总分为 65
-        grade(teacher, 5103, 4016, "{\"score\":35,\"feedback\":\"改分\"}", 200);
+        grade(teacher, 5103, quiz.shortId(), "{\"score\":35,\"feedback\":\"改分\"}", 200);
         assertThat(db.queryForObject("SELECT SUM(score) FROM answers WHERE attempt_id = 5103",
                 BigDecimal.class)).isEqualByComparingTo("65");
-        grade(teacher, 5103, 4016, "{\"score\":40,\"feedback\":\"模拟评语\"}", 200);
+        grade(teacher, 5103, quiz.shortId(), "{\"score\":40,\"feedback\":\"模拟评语\"}", 200);
         assertThat(db.queryForObject("SELECT SUM(score) FROM answers WHERE attempt_id = 5103",
                 BigDecimal.class)).isEqualByComparingTo("70");
 
-        mvc.perform(get("/api/v1/quizzes/" + quizId + "/attempts/5103").session(teacher.session()))
+        mvc.perform(get("/api/v1/quizzes/" + quiz.quizId() + "/attempts/5103").session(teacher.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("GRADED"))
                 .andExpect(jsonPath("$.data.answers[2].score").value(40.0))
@@ -331,7 +326,7 @@ class QuizApiTest {
 
         // 与 H 的只读成绩接口对接：批完后按答卷编号读到 70 分
         db.update("INSERT INTO grade_publications (quiz_id, published_by, published_at) "
-                + "VALUES (?, 2, CURRENT_TIMESTAMP)", quizId);
+                + "VALUES (?, 2, CURRENT_TIMESTAMP)", quiz.quizId());
         mvc.perform(get("/api/v1/me/grades/5103").session(student.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalScore").value(70.0));
@@ -339,56 +334,53 @@ class QuizApiTest {
                 .andExpect(status().isNotFound());
 
         // 成绩发布后由 G 的逻辑拒绝改分
-        mvc.perform(write(teacher, put("/api/v1/attempts/5103/questions/4016/grade"))
+        mvc.perform(write(teacher, put("/api/v1/attempts/5103/questions/" + quiz.shortId() + "/grade"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"score\":30,\"feedback\":\"发布后改分\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"))
                 .andExpect(jsonPath("$.message", containsString("成绩已发布")));
-        assertThat(db.queryForObject("SELECT score FROM answers WHERE attempt_id = 5103 AND question_id = 4016",
-                BigDecimal.class)).isEqualByComparingTo("40");
+        assertThat(db.queryForObject("SELECT score FROM answers WHERE attempt_id = 5103 AND question_id = ?",
+                BigDecimal.class, quiz.shortId())).isEqualByComparingTo("40");
     }
 
     @Test
     void draftAttemptsAreHiddenAndCannotBeGraded() throws Exception {
-        long quizId = publishedQuiz();
+        PublishedQuiz quiz = publishedQuiz();
         db.update("""
                 INSERT INTO attempts (id, quiz_id, student_id, attempt_no, status)
                 VALUES (5104, ?, 102, 1, 'DRAFT')
-                """, quizId);
+                """, quiz.quizId());
 
-        mvc.perform(get("/api/v1/quizzes/" + quizId + "/attempts").session(teacher.session()))
+        mvc.perform(get("/api/v1/quizzes/" + quiz.quizId() + "/attempts").session(teacher.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
-        mvc.perform(get("/api/v1/quizzes/" + quizId + "/attempts/5104").session(teacher.session()))
+        mvc.perform(get("/api/v1/quizzes/" + quiz.quizId() + "/attempts/5104").session(teacher.session()))
                 .andExpect(status().isNotFound());
-        grade(teacher, 5104, 4016, "{\"score\":10}", 409);
+        grade(teacher, 5104, quiz.shortId(), "{\"score\":10}", 409);
     }
 
     @Test
-    void localDemoFixturesAreAvailable() throws Exception {
-        mvc.perform(get("/api/v1/courses/1001/questions").session(teacher.session())
-                        .param("knowledgePoint", "模拟知识点二"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(3));
-
-        mvc.perform(get("/api/v1/quizzes/3002").session(teacher.session()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("DRAFT"));
-        mvc.perform(get("/api/v1/quizzes/3002").session(student.session()))
-                .andExpect(status().isNotFound());
-        // 3003 也是草稿：学生不可见，教师可查看题目和标准答案
-        mvc.perform(get("/api/v1/quizzes/3003/questions").session(student.session()))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/quizzes/3003/questions").session(teacher.session()))
+    void localFixturesKeepOnlyBaselineQuestionsAndQuiz() throws Exception {
+        // 后加的 F 演示题目和演示测验已删除，只保留初始基准 4001-4003 与测验 3001
+        mvc.perform(get("/api/v1/courses/1001/questions").session(teacher.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(3))
-                .andExpect(jsonPath("$.data[0].correctAnswer").value("B"));
+                .andExpect(jsonPath("$.data[*].id", hasItem(4001)))
+                .andExpect(jsonPath("$.data[*].id", hasItem(4002)))
+                .andExpect(jsonPath("$.data[*].id", hasItem(4003)));
+        mvc.perform(get("/api/v1/courses/1001/quizzes").session(teacher.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(3001));
 
+        mvc.perform(get("/api/v1/quizzes/3001").session(teacher.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
         mvc.perform(get("/api/v1/quizzes/3001/questions").session(student.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(3))
                 .andExpect(jsonPath("$.data[?(@.correctAnswer != null)]").isEmpty());
-        mvc.perform(get("/api/v1/quizzes/3003"))
+        mvc.perform(get("/api/v1/quizzes/3001"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -396,12 +388,58 @@ class QuizApiTest {
         return builder.session(client.session()).header("X-CSRF-Token", client.csrf());
     }
 
-    private long createQuestion(String body) throws Exception {
-        String response = mvc.perform(write(teacher, post("/api/v1/courses/1001/questions"))
+    private long createQuestion(long courseId, String body) throws Exception {
+        String response = mvc.perform(write(teacher, post("/api/v1/courses/" + courseId + "/questions"))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return json.readTree(response).path("data").path("id").asLong();
+    }
+
+    private long createQuestion(String body) throws Exception {
+        return createQuestion(1001, body);
+    }
+
+    private long createSingle(String content, String knowledgePoint) throws Exception {
+        String body = json.writeValueAsString(Map.of(
+                "chapterId", 1101,
+                "type", "SINGLE",
+                "knowledgePoint", knowledgePoint,
+                "difficulty", "EASY",
+                "content", content,
+                "options", List.of("选项一", "选项二", "选项三", "选项四"),
+                "correctAnswer", "A"));
+        return createQuestion(body);
+    }
+
+    private long createJudge(String content, String knowledgePoint) throws Exception {
+        String body = json.writeValueAsString(Map.of(
+                "chapterId", 1101,
+                "type", "TRUE_FALSE",
+                "knowledgePoint", knowledgePoint,
+                "difficulty", "MEDIUM",
+                "content", content,
+                "correctAnswer", "TRUE"));
+        return createQuestion(body);
+    }
+
+    private long createShort(String content, String knowledgePoint) throws Exception {
+        String body = json.writeValueAsString(Map.of(
+                "chapterId", 1101,
+                "type", "SHORT",
+                "knowledgePoint", knowledgePoint,
+                "difficulty", "HARD",
+                "content", content));
+        return createQuestion(body);
+    }
+
+    private String quizBody(String title, List<Map<String, Object>> questions) throws Exception {
+        return json.writeValueAsString(Map.of(
+                "title", title,
+                "requirements", "模拟要求",
+                "chapterId", 1101,
+                "maxAttempts", 1,
+                "questions", questions));
     }
 
     private long createQuiz(long courseId, String body) throws Exception {
@@ -433,35 +471,40 @@ class QuizApiTest {
                 .andExpect(status().is(expectedStatus));
     }
 
-    /** 通过 F 的组卷与发布接口创建一份含 4014/4015/4016 的已发布测验。 */
-    private long publishedQuiz() throws Exception {
-        long id = createQuiz(1001, """
-                {"title":"1.3.4 批改联调测验","requirements":"联调","chapterId":1101,"maxAttempts":1,
-                 "questions":[{"questionId":4014,"points":30},{"questionId":4015,"points":20},
-                              {"questionId":4016,"points":50}]}
-                """);
-        mvc.perform(write(teacher, post("/api/v1/quizzes/" + id + "/publish")))
-                .andExpect(status().isOk());
-        return id;
+    private record PublishedQuiz(long quizId, long singleId, long judgeId, long shortId) {
     }
 
-    private void seedSubmittedAttempt(long quizId) {
+    /** 通过 F 的组卷与发布接口创建一份含单选 30 分、判断 20 分、简答 50 分的已发布测验。 */
+    private PublishedQuiz publishedQuiz() throws Exception {
+        long single = createSingle("批改联调单选题", "批改联调知识点");
+        long judge = createJudge("批改联调判断题", "批改联调知识点");
+        long shortQ = createShort("批改联调简答题", "批改联调知识点");
+        long quizId = createQuiz(1001, quizBody("1.3.4 批改联调测验", List.of(
+                Map.of("questionId", single, "points", 30),
+                Map.of("questionId", judge, "points", 20),
+                Map.of("questionId", shortQ, "points", 50))));
+        mvc.perform(write(teacher, post("/api/v1/quizzes/" + quizId + "/publish")))
+                .andExpect(status().isOk());
+        return new PublishedQuiz(quizId, single, judge, shortQ);
+    }
+
+    private void seedSubmittedAttempt(PublishedQuiz quiz) {
         db.update("""
                 INSERT INTO attempts (id, quiz_id, student_id, attempt_no, status, submitted_at)
                 VALUES (5103, ?, 101, 1, 'SUBMITTED', CURRENT_TIMESTAMP)
-                """, quizId);
+                """, quiz.quizId());
         db.update("""
                 INSERT INTO answers (attempt_id, quiz_id, question_id, answer_text, points, score)
-                VALUES (5103, ?, 4014, 'B', 30.00, 30.00)
-                """, quizId);
+                VALUES (5103, ?, ?, 'A', 30.00, 30.00)
+                """, quiz.quizId(), quiz.singleId());
         db.update("""
                 INSERT INTO answers (attempt_id, quiz_id, question_id, answer_text, points, score)
-                VALUES (5103, ?, 4015, 'TRUE', 20.00, 0.00)
-                """, quizId);
+                VALUES (5103, ?, ?, 'TRUE', 20.00, 0.00)
+                """, quiz.quizId(), quiz.judgeId());
         db.update("""
                 INSERT INTO answers (attempt_id, quiz_id, question_id, answer_text, points, score)
-                VALUES (5103, ?, 4016, '这是 1.3.4.6 的模拟作答。', 50.00, NULL)
-                """, quizId);
+                VALUES (5103, ?, ?, '这是联调简答题的模拟作答。', 50.00, NULL)
+                """, quiz.quizId(), quiz.shortId());
     }
 
     /** 对照课程 9901：教师 990 授课，包含已发布测验 3901 和题目 4990，教师 2 不是成员。 */

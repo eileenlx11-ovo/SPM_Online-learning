@@ -1,15 +1,43 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
-  numberOrNull, requireTeacher, loadChapters, chapterTitle, stripOptionPrefix
-} from './common.js?v=20261220a';
+  numberOrNull, requireTeacher, loadTeacherCourses, loadChapters, chapterTitle, stripOptionPrefix
+} from './common.js?v=20261220b';
 
 const state = {
-  courseId: 1001,
+  courseId: null,
   chapters: [],
   questions: [],
   formType: 'SINGLE',
   submitting: false
 };
+
+/** 用当前教师参与的课程填充下拉，并读取 URL 中合法的 courseId。 */
+function initCourses(courses) {
+  const select = $('#q-course');
+  if (!courses.length) {
+    state.courseId = null;
+    select.innerHTML = '<option value="">暂无可管理课程</option>';
+    $('#question-new').disabled = true;
+    return false;
+  }
+  select.innerHTML = courses.map(course =>
+    `<option value="${course.id}">${esc(course.title)}</option>`).join('');
+  const param = Number(new URLSearchParams(location.search).get('courseId'));
+  const target = courses.find(course => course.id === param) || courses[0];
+  state.courseId = target.id;
+  select.value = String(target.id);
+  return true;
+}
+
+function renderNoCourse() {
+  $('#question-count').textContent = '';
+  $('#question-list').innerHTML = `
+    <div class="empty">
+      <div class="empty-icon">?</div>
+      <strong>暂无可管理的课程</strong>
+      <p>当前账号还没有被加入任何课程，请联系管理员在课程团队中添加你。</p>
+    </div>`;
+}
 
 function setFormError(text) {
   const box = $('#question-form-error');
@@ -18,7 +46,12 @@ function setFormError(text) {
 }
 
 async function refreshChapters() {
-  state.chapters = await loadChapters(state.courseId);
+  try {
+    state.chapters = await loadChapters(state.courseId);
+  } catch (error) {
+    state.chapters = [];
+    showMessage('加载章节失败：' + error.message, true);
+  }
   const chapterOptions = state.chapters.map(chapter =>
     `<option value="${chapter.id}">${esc(chapter.title)}</option>`).join('');
 
@@ -43,6 +76,7 @@ async function loadQuestions() {
     state.questions = await api(`/courses/${state.courseId}/questions`);
     renderQuestionTable();
   } catch (error) {
+    state.questions = [];
     $('#question-list').innerHTML = '';
     $('#question-count').textContent = '';
     showMessage('加载题库失败：' + error.message, true);
@@ -83,6 +117,7 @@ function answerCell(question) {
 }
 
 function renderQuestionTable() {
+  if (!state.courseId) return;
   const rows = filteredQuestions();
   const total = state.questions.length;
   $('#question-count').textContent = rows.length === total
@@ -331,13 +366,21 @@ function bindEvents() {
   });
 
   $('#q-course').addEventListener('change', async event => {
-    state.courseId = Number(event.target.value);
+    const courseId = Number(event.target.value);
+    if (!courseId) return;
+    state.courseId = courseId;
     $('#question-filter-reset').click();
     await refreshChapters();
     await loadQuestions();
   });
 
-  $('#question-new').addEventListener('click', () => openQuestionDialog(null));
+  $('#question-new').addEventListener('click', () => {
+    if (!state.courseId) {
+      showMessage('请先选择可管理的课程。', true);
+      return;
+    }
+    openQuestionDialog(null);
+  });
   $('#question-close').addEventListener('click', () => $('#question-dialog').close());
   $('#question-cancel').addEventListener('click', () => $('#question-dialog').close());
   $('#question-dialog').addEventListener('click', event => {
@@ -357,7 +400,13 @@ function bindEvents() {
 async function boot() {
   bindEvents();
   try {
-    await requireTeacher();
+    const me = await requireTeacher();
+    const courses = await loadTeacherCourses(me);
+    if (!initCourses(courses)) {
+      renderNoCourse();
+      showMessage('当前账号还没有可管理的课程，请联系管理员将你加入课程。');
+      return;
+    }
     await refreshChapters();
     await loadQuestions();
   } catch (error) {

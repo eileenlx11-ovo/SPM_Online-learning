@@ -1,10 +1,11 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
-  statusLabel, statusClass, formatPoints, formatDateTime, numberOrNull, requireTeacher, loadChapters
-} from './common.js?v=20261220a';
+  statusLabel, statusClass, formatPoints, formatDateTime, numberOrNull,
+  requireTeacher, loadTeacherCourses, loadChapters
+} from './common.js?v=20261220b';
 
 const state = {
-  courseId: 1001,
+  courseId: null,
   chapters: [],
   questions: [],
   quizzes: [],
@@ -23,21 +24,45 @@ function validPointsText(text) {
   return /^\d+(\.\d{1,2})?$/.test(text) && Number(text) > 0;
 }
 
-function initCourse() {
+/** 用当前教师参与的课程填充下拉，并读取 URL 中合法的 courseId。 */
+function initCourses(courses) {
   const select = $('#compose-course');
-  const param = Number(new URLSearchParams(location.search).get('courseId'));
-  if ([...select.options].some(option => Number(option.value) === param)) {
-    state.courseId = param;
-    select.value = String(param);
-    return;
+  if (!courses.length) {
+    state.courseId = null;
+    select.innerHTML = '<option value="">暂无可管理课程</option>';
+    return false;
   }
-  state.courseId = Number(select.value) || 1001;
+  select.innerHTML = courses.map(course =>
+    `<option value="${course.id}">${esc(course.title)}</option>`).join('');
+  const param = Number(new URLSearchParams(location.search).get('courseId'));
+  const target = courses.find(course => course.id === param) || courses[0];
+  state.courseId = target.id;
+  select.value = String(target.id);
+  return true;
+}
+
+function renderNoCourse() {
+  $('#quiz-list').innerHTML = `
+    <div class="empty">
+      <div class="empty-icon">＋</div>
+      <strong>暂无可管理的课程</strong>
+      <p>当前账号还没有被加入任何课程，请联系管理员在课程团队中添加你。</p>
+    </div>`;
+  $('#compose-questions').innerHTML = '<p class="empty-inline">暂无可管理课程。</p>';
+  $('#picker-count').textContent = '';
+  renderPicked();
+  $('#quiz-submit').disabled = true;
 }
 
 /* ---------- 章节与测验列表 ---------- */
 
 async function refreshChapters() {
-  state.chapters = await loadChapters(state.courseId);
+  try {
+    state.chapters = await loadChapters(state.courseId);
+  } catch (error) {
+    state.chapters = [];
+    showMessage('加载章节失败：' + error.message, true);
+  }
   const chapterOptions = state.chapters.map(chapter =>
     `<option value="${chapter.id}">${esc(chapter.title)}</option>`).join('');
 
@@ -61,6 +86,7 @@ async function refreshChapters() {
 }
 
 async function loadQuizzes() {
+  if (!state.courseId) return;
   const wrap = $('#quiz-list');
   wrap.innerHTML = '<p class="loading">正在加载测验…</p>';
   try {
@@ -364,7 +390,9 @@ async function saveQuiz(event) {
 /* ---------- 事件绑定与启动 ---------- */
 
 async function onCourseChange() {
-  state.courseId = Number($('#compose-course').value);
+  const courseId = Number($('#compose-course').value);
+  if (!courseId) return;
+  state.courseId = courseId;
   state.selected.clear();
   $('#pick-type').value = '';
   $('#pick-difficulty').value = '';
@@ -397,10 +425,15 @@ function bindEvents() {
 }
 
 async function boot() {
-  initCourse();
   bindEvents();
   try {
-    await requireTeacher();
+    const me = await requireTeacher();
+    const courses = await loadTeacherCourses(me);
+    if (!initCourses(courses)) {
+      renderNoCourse();
+      showMessage('当前账号还没有可管理的课程，请联系管理员将你加入课程。');
+      return;
+    }
     await refreshChapters();
     await Promise.all([loadQuestions(), loadQuizzes()]);
   } catch (error) {
