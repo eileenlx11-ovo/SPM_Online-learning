@@ -12,7 +12,11 @@ const state = {
   editingId: null,
   deleteTarget: null,
   eventSource: null,
-  refreshTimer: null
+  refreshTimer: null,
+  courseVersion: 0,
+  listVersion: 0,
+  canManage: false,
+  saving: false
 };
 
 function showGate(title, message) {
@@ -46,7 +50,22 @@ function resetForm() {
   setMessage($("form-error"), "");
 }
 
+function setAccess(allowed) {
+  state.canManage = allowed;
+  for (const field of $("announcement-form").elements) field.disabled = !allowed;
+  $("submit-button").disabled = !allowed || state.saving;
+  if (!allowed) {
+    state.items = [];
+    state.deleteTarget = null;
+    if ($("delete-dialog").open) $("delete-dialog").close();
+    $("managed-list").replaceChildren();
+    $("managed-count").textContent = "";
+    resetForm();
+  }
+}
+
 function beginEdit(item) {
+  if (!state.canManage || item.courseId !== state.courseId || state.saving) return;
   state.editingId = item.id;
   $("announcement-title").value = item.title;
   $("announcement-content").value = item.content;
@@ -104,18 +123,22 @@ function renderList() {
 }
 
 async function loadList() {
+  const version = ++state.listVersion;
   const courseId = state.courseId;
   try {
     const items = await api(`/teaching/courses/${courseId}/announcements`);
-    if (courseId !== state.courseId) return;
+    if (version !== state.listVersion) return;
+    setAccess(true);
     state.items = items;
     renderList();
     showPageNotice("");
   } catch (error) {
+    if (version !== state.listVersion) return;
+    if ([401, 403].includes(error.status)) setAccess(false);
     if (error.status === 401) {
       showGate("登录已失效", "请重新登录教师账号后继续管理公告。");
     } else if (error.status === 403) {
-      showGate("当前账号无权管理该课程公告", error.message || "只有本课程教师或管理员可以维护公告。");
+      showPageNotice("无权管理该课程公告，请选择任教的课程。", "error");
     } else {
       showPageNotice(error.message || "公告列表读取失败", "error");
     }
@@ -124,6 +147,13 @@ async function loadList() {
 
 async function submitForm(event) {
   event.preventDefault();
+  if (!state.canManage || state.saving) return;
+  const { courseVersion, courseId, editingId } = state;
+  if (editingId && !state.items.some(item => item.id === editingId &&
+      item.courseId === courseId && item.status === "PUBLISHED")) {
+    setMessage($("form-error"), "公告已变更，请重新选择要编辑的公告。", "error");
+    return;
+  }
   const title = $("announcement-title").value.trim();
   const content = $("announcement-content").value.trim();
   if (!title || !content) {
@@ -131,46 +161,54 @@ async function submitForm(event) {
     (!title ? $("announcement-title") : $("announcement-content")).focus();
     return;
   }
-  const button = $("submit-button");
-  button.disabled = true;
+  state.saving = true;
+  $("submit-button").disabled = true;
   setMessage($("form-error"), "");
   try {
-    if (state.editingId) {
-      await api(`/announcements/${state.editingId}`, {
+    if (editingId) {
+      await api(`/announcements/${editingId}`, {
         method: "PATCH",
         body: { title, content },
         csrf: state.session.csrfToken
       });
-      toast("公告已更新，首页会实时同步", "success");
     } else {
-      await api(`/courses/${state.courseId}/announcements`, {
+      await api(`/courses/${courseId}/announcements`, {
         method: "POST",
         body: { title, content },
         csrf: state.session.csrfToken
       });
-      toast("公告已发布，首页会实时同步", "success");
     }
+    if (courseVersion !== state.courseVersion || editingId !== state.editingId) return;
+    toast(editingId ? "公告已更新，首页会实时同步" : "公告已发布，首页会实时同步", "success");
     resetForm();
     await loadList();
   } catch (error) {
+    if (courseVersion !== state.courseVersion) return;
+    if ([401, 403].includes(error.status)) setAccess(false);
+    if (error.status === 403) return showPageNotice("无权管理该课程公告，请选择任教的课程。", "error");
     if (error.status === 401) {
       showGate("登录已失效", "请重新登录教师账号后继续管理公告。");
     } else {
       setMessage($("form-error"), error.message || "公告保存失败", "error");
     }
   } finally {
-    button.disabled = false;
+    if (courseVersion === state.courseVersion) {
+      state.saving = false;
+      $("submit-button").disabled = !state.canManage;
+    }
   }
 }
 
 function askDelete(item) {
+  if (!state.canManage || item.courseId !== state.courseId) return;
   state.deleteTarget = item;
   $("delete-message").textContent = `将删除公告「${item.title}」（#${item.id}）。删除后首页列表不再显示，旧详情链接也不能打开，操作日志仍会保留。`;
   $("delete-dialog").showModal();
 }
 
 async function confirmDelete() {
-  if (!state.deleteTarget) return;
+  if (!state.canManage || state.deleteTarget?.courseId !== state.courseId) return;
+  const version = state.courseVersion;
   const target = state.deleteTarget;
   const button = $("delete-confirm");
   button.disabled = true;
@@ -179,12 +217,14 @@ async function confirmDelete() {
       method: "DELETE",
       csrf: state.session.csrfToken
     });
+    if (version !== state.courseVersion) return;
     $("delete-dialog").close();
     state.deleteTarget = null;
     if (state.editingId === target.id) resetForm();
     toast("公告已删除", "success");
     await loadList();
   } catch (error) {
+    if (version !== state.courseVersion) return;
     $("delete-dialog").close();
     showPageNotice(error.message || "公告删除失败", "error");
   } finally {
@@ -206,15 +246,19 @@ function connectEvents() {
 
 async function switchCourse(courseId) {
   if (courseId === state.courseId) return;
+  const version = ++state.courseVersion;
+  state.eventSource?.close();
+  clearTimeout(state.refreshTimer);
+  state.saving = false;
+  setAccess(false);
   state.courseId = courseId;
   rememberCourseId(courseId);
   replaceCourseInUrl(courseId);
   renderShell({ active: "manage", courseId, session: state.session });
   $("admin-link").href = courseUrl("admin.html", courseId);
-  resetForm();
-  showPageNotice("");
+  showPageNotice("正在加载公告…");
   await loadList();
-  connectEvents();
+  if (version === state.courseVersion) connectEvents();
 }
 
 async function initialize() {
@@ -252,6 +296,7 @@ async function initialize() {
   $("admin-link").hidden = state.session.account.role !== "ADMIN";
   $("admin-link").href = courseUrl("admin.html", state.courseId);
   $("auth-gate").hidden = true;
+  setAccess(false);
   $("manage-app").hidden = false;
 
   $("manage-course").addEventListener("change", event => switchCourse(Number(event.target.value)));
@@ -260,8 +305,9 @@ async function initialize() {
   $("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
   $("delete-confirm").addEventListener("click", confirmDelete);
   closeOnBackdrop($("delete-dialog"));
+  const version = state.courseVersion;
   await loadList();
-  connectEvents();
+  if (version === state.courseVersion) connectEvents();
 }
 
 initialize();

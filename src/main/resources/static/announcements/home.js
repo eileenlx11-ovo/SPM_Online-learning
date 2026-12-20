@@ -12,7 +12,10 @@ const state = {
   openId: null,
   savedScrollY: 0,
   eventSource: null,
-  loadVersion: 0
+  loadVersion: 0,
+  syncVersion: 0,
+  detailVersion: 0,
+  retryTimer: null
 };
 
 function setLive(online, text) {
@@ -64,9 +67,22 @@ function updateModal(announcement) {
   $("modal-help").href = courseUrl("help.html", state.courseId, "faq");
 }
 
-function openAnnouncement(id) {
-  const announcement = state.announcements.find(item => item.id === id);
-  if (!announcement) return;
+async function openAnnouncement(id) {
+  const version = ++state.detailVersion;
+  let announcement;
+  try {
+    announcement = await api(`/announcements/${id}`);
+  } catch (error) {
+    if (version !== state.detailVersion) return;
+    if (error.status === 404) {
+      state.announcements = state.announcements.filter(item => item.id !== id);
+      renderAnnouncements();
+    }
+    toast(error.message || "公告无法打开，请刷新列表", "error");
+    return;
+  }
+  if (version !== state.detailVersion || announcement.courseId !== state.courseId ||
+      !state.announcements.some(item => item.id === id)) return;
   const dialog = $("announcement-dialog");
   if (!dialog.open) {
     state.savedScrollY = window.scrollY;
@@ -81,6 +97,8 @@ function restoreListPosition() {
 }
 
 function closeAnnouncement() {
+  state.detailVersion++;
+  state.openId = null;
   const dialog = $("announcement-dialog");
   if (dialog.open) dialog.close();
 }
@@ -144,33 +162,33 @@ async function loadHome() {
   }
 }
 
-async function refreshFromEvent(payload) {
-  const courseId = state.courseId;
-  const openedId = state.openId;
+async function refreshFromEvent(source, payload, retry = 0) {
+  if (source !== state.eventSource) return;
+  const version = ++state.syncVersion;
+  clearTimeout(state.retryTimer);
   try {
-    const announcements = await api(`/courses/${courseId}/announcements`);
-    if (courseId !== state.courseId) return;
+    const announcements = await api(`/courses/${state.courseId}/announcements`);
+    if (version !== state.syncVersion || source !== state.eventSource) return;
     state.announcements = announcements;
     renderAnnouncements();
-    if (openedId) {
-      const found = announcements.find(item => item.id === openedId);
+    if (state.openId) {
+      const found = announcements.find(item => item.id === state.openId);
       if (found) {
-        if (payload.announcementId === openedId && payload.type === "UPDATED") {
-          updateModal(found);
-          toast("当前公告内容已实时更新", "info");
-        } else {
-          toast("公告列表已实时同步", "info");
-        }
+        updateModal(found);
+        if (payload?.announcementId === state.openId) toast("当前公告内容已实时更新", "info");
       } else {
         closeAnnouncement();
-        const message = payload.type === "DELETED" ? "公告已删除，已为你同步关闭详情" : "公告已下线，已为你同步关闭详情";
-        toast(message, "info");
+        toast(payload?.type === "DELETED" ? "公告已删除，已关闭详情" : "公告已下线，已关闭详情", "info");
       }
-    } else {
+    } else if (payload) {
       toast("公告列表已实时同步", "info");
     }
+    if (source.readyState === EventSource.OPEN) setLive(true, "实时同步已连接");
   } catch {
+    if (version !== state.syncVersion || source !== state.eventSource) return;
+    if (retry >= 3) return setLive(false, "同步失败，请刷新页面");
     setLive(false, "同步失败，正在重试");
+    state.retryTimer = setTimeout(() => refreshFromEvent(source, payload, retry + 1), 1000 * 2 ** retry);
   }
 }
 
@@ -178,31 +196,51 @@ function connectEvents() {
   state.eventSource?.close();
   const source = new EventSource(`/api/v1/courses/${state.courseId}/announcements/events`);
   state.eventSource = source;
-  source.onopen = () => setLive(true, "实时同步已连接");
-  source.addEventListener("ready", () => setLive(true, "实时同步已连接"));
+  // 订阅建立前及断线期间的事件不会重放，收到 ready 后先取最新列表。
+  source.addEventListener("ready", () => {
+    if (source !== state.eventSource) return;
+    setLive(null, "正在同步公告");
+    refreshFromEvent(source);
+  });
   source.addEventListener("announcement", event => {
     try {
       const payload = JSON.parse(event.data);
-      if (payload.courseId === state.courseId) refreshFromEvent(payload);
+      if (payload.courseId === state.courseId) refreshFromEvent(source, payload);
     } catch {
-      // 忽略格式异常的单条实时事件，下一次重连会重新读取完整列表。
+      refreshFromEvent(source);
     }
   });
-  source.onerror = () => setLive(false, "实时连接中断，正在重连");
+  source.onerror = () => {
+    if (source !== state.eventSource) return;
+    state.syncVersion++;
+    clearTimeout(state.retryTimer);
+    setLive(false, "实时连接中断，正在重连");
+  };
+}
+
+async function loadAndConnect() {
+  const loading = loadHome();
+  const version = state.loadVersion;
+  await loading;
+  if (version === state.loadVersion) connectEvents();
 }
 
 async function switchCourse(courseId) {
   if (courseId === state.courseId) return;
   closeAnnouncement();
   state.eventSource?.close();
+  state.eventSource = null;
+  clearTimeout(state.retryTimer);
+  state.announcements = [];
+  $("announcement-list").replaceChildren();
+  $("announcement-count").textContent = "";
   state.courseId = courseId;
   state.openId = null;
   rememberCourseId(courseId);
   replaceCourseInUrl(courseId);
   renderShell({ active: "home", courseId, session: state.session });
   setLive(null, "正在连接实时同步");
-  await loadHome();
-  connectEvents();
+  await loadAndConnect();
 }
 
 async function initialize() {
@@ -233,8 +271,7 @@ async function initialize() {
   renderShell({ active: "home", courseId: state.courseId, session: state.session });
   populateCoursePicker();
   $("course-select").addEventListener("change", event => switchCourse(Number(event.target.value)));
-  await loadHome();
-  connectEvents();
+  await loadAndConnect();
 }
 
 const dialog = $("announcement-dialog");

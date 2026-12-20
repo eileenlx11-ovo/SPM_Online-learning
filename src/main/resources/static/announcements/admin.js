@@ -249,6 +249,7 @@ async function initialize() {
       state.courseId = id;
       rememberCourseId(id);
       replaceCourseInUrl(id);
+      renderShell({ active: "admin", courseId: id, session: state.session });
     }
   });
   $("filter-form").addEventListener("submit", event => {
