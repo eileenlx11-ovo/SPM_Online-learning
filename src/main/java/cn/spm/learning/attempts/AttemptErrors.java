@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(-10)
-@RestControllerAdvice(basePackages = "cn.spm.learning.attempts")
+@RestControllerAdvice
 class AttemptErrors {
     @ExceptionHandler(AttemptException.class)
     ResponseEntity<ApiResponse<Void>> business(AttemptException ex) {

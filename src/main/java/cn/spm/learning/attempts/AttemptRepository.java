@@ -18,7 +18,7 @@ class AttemptRepository {
 
     record Quiz(long id, long courseId, String title, String requirements, String status,
                 int maxAttempts, String courseStatus, Instant publishedAt) {}
-    record Attempt(long id, long quizId, long studentId, int attemptNo, String status, Instant submittedAt) {}
+    record Attempt(long id, long quizId, long studentId, int attemptNo, String status, Instant submittedAt, long revision) {}
     record Item(long questionId, String type, String content, String optionsJson, String correctAnswer,
                 BigDecimal points, String answerText, BigDecimal score) {}
     record Wrong(long questionId, long attemptId, long quizId, String quizTitle, String type,
@@ -61,6 +61,7 @@ class AttemptRepository {
     List<AttemptModels.QuizSummary> summaries(long courseId, long studentId) {
         return db.sql("""
                 SELECT q.id, q.title, q.requirements, q.max_attempts, q.published_at,
+                       EXISTS (SELECT 1 FROM grade_publications p WHERE p.quiz_id = q.id) AS grades_published,
                        (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id = q.id AND a.student_id = :student
                             AND a.status <> 'DRAFT') AS used_attempts,
                        latest.id AS current_attempt_id, COALESCE(latest.status, 'NOT_STARTED') AS attempt_status,
@@ -75,13 +76,14 @@ class AttemptRepository {
                 .query((rs, row) -> new AttemptModels.QuizSummary(rs.getLong("id"), rs.getString("title"),
                         rs.getString("requirements"), rs.getInt("max_attempts"), rs.getInt("used_attempts"),
                         rs.getObject("current_attempt_id", Long.class), rs.getString("attempt_status"),
-                        rs.getBigDecimal("total_points"), rs.getInt("question_count"), instant(rs, "published_at")))
+                        rs.getBigDecimal("total_points"), rs.getInt("question_count"), instant(rs, "published_at"),
+                        rs.getBoolean("grades_published")))
                 .list();
     }
 
     private Attempt mapAttempt(ResultSet rs, int row) throws SQLException {
         return new Attempt(rs.getLong("id"), rs.getLong("quiz_id"), rs.getLong("student_id"),
-                rs.getInt("attempt_no"), rs.getString("status"), instant(rs, "submitted_at"));
+                rs.getInt("attempt_no"), rs.getString("status"), instant(rs, "submitted_at"), rs.getLong("draft_revision"));
     }
 
     List<Attempt> attempts(long quizId, long studentId) {
@@ -123,6 +125,10 @@ class AttemptRepository {
                 SELECT ?, quiz_id, question_id, points FROM quiz_questions WHERE quiz_id = ?
                 """).params(id, quizId).update();
         return id;
+    }
+
+    void advanceRevision(long id) {
+        db.sql("UPDATE attempts SET draft_revision = draft_revision + 1 WHERE id = ?").param(id).update();
     }
 
     void saveAnswer(long id, long questionId, String text) {

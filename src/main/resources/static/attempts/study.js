@@ -52,12 +52,13 @@ function showLogin(title) {
   for (const id of ['course', 'quiz-list', 'workspace', 'wrong-list']) $(id).replaceChildren();
   show('login');
 }
-async function api(path, method = 'GET', body) {
+async function api(path, method = 'GET', body, revision) {
   const token = csrf;
   const response = await fetch('/api/v1' + path, {
     method,
     credentials: 'same-origin',
     headers: {
+      ...(revision !== undefined ? { 'X-Draft-Revision': String(revision) } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(method !== 'GET' ? { 'X-CSRF-Token': csrf } : {})
     },
@@ -159,7 +160,7 @@ async function loadQuizzes() {
     if (quiz.currentAttemptId)
       actions.append(
         button(
-          quiz.status === 'DRAFT' ? '继续作答' : '查看答卷',
+          quiz.status === 'DRAFT' && !quiz.gradesPublished ? '继续作答' : '查看答卷',
           () => openPaper(quiz.currentAttemptId),
           true
         )
@@ -200,6 +201,7 @@ async function requirements(quiz) {
     el('p', '答案会自动暂存，也可手动保存；交卷后客观题自动判分，简答题等待教师批改。', 'muted')
   );
   if (data.courseArchived) card.append(el('p', '本课程已归档，仅可查看已有答卷。', 'muted'));
+  else if (data.gradesPublished) card.append(el('p', '成绩已发布，仅可查看已有答卷。', 'muted'));
   else if (quiz.status === 'DRAFT')
     card.append(button('继续作答', () => openPaper(quiz.currentAttemptId)));
   else if (data.usedAttempts < data.maxAttempts)
@@ -268,7 +270,7 @@ async function openPaper(id) {
   updateLocation(id);
   const root = $('workspace');
   root.replaceChildren();
-  const readonly = data.status !== 'DRAFT' || data.courseArchived;
+  const readonly = data.status !== 'DRAFT' || data.courseArchived || data.gradesPublished;
   const back = button('← 返回测验列表', async () => {
     await leave('quiz');
     await loadQuizzes();
@@ -290,6 +292,8 @@ async function openPaper(id) {
     header.append(el('p', summary, 'muted'));
   }
   if (data.courseArchived) header.append(el('p', '课程已归档，当前答卷只可查看。', 'muted'));
+  else if (data.gradesPublished && data.status === 'DRAFT')
+    header.append(el('p', '成绩已发布，当前草稿只可查看。', 'muted'));
   root.append(back, header);
   const form = el('form');
   form.id = 'paper-form';
@@ -354,24 +358,28 @@ function updateAnswered() {
       ' 题';
 }
 function flush(force = false) {
-  if (!paper || paper.status !== 'DRAFT' || paper.courseArchived) return Promise.resolve();
+  if (!paper || paper.status !== 'DRAFT' || paper.courseArchived || paper.gradesPublished) return Promise.resolve();
+  const draft = paper;
   clearTimeout(saveTimer);
   const task = async () => {
-    if (!paper) return;
+    if (paper !== draft || draft.status !== 'DRAFT') return;
     if (savedVersion === version && !force) return;
     const snapshot = version,
       id = paper.id,
       answers = currentAnswers();
     $('save-state').textContent = '正在保存…';
     try {
-      await api('/me/attempts/' + id + '/answers', 'PUT', { answers });
+      const receipt = await api('/me/attempts/' + id + '/answers', 'PUT', { answers }, draft.revision);
+      if (paper !== draft) return;
+      draft.revision = receipt.revision;
       savedVersion = snapshot;
       $('save-state').textContent =
         savedVersion === version
           ? '已保存 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
           : '有待保存的作答';
     } catch (error) {
-      if ($('save-state')) $('save-state').textContent = '保存失败，请手动重试';
+      if (paper !== draft) return;
+      if ($('save-state')) $('save-state').textContent = error.status === 409 ? error.message : '保存失败，请手动重试';
       throw error;
     }
   };
@@ -379,7 +387,8 @@ function flush(force = false) {
   return saving;
 }
 async function confirmSubmit() {
-  if (busy || paper.status !== 'DRAFT') return;
+  const draft = paper;
+  if (busy || draft?.status !== 'DRAFT' || draft.gradesPublished || draft.courseArchived) return;
   const unanswered = currentAnswers().filter((q) => !q.answerText.trim()).length;
   $('submit-summary').textContent = unanswered
     ? '你还有 ' + unanswered + ' 道题未作答。'
@@ -390,14 +399,16 @@ async function confirmSubmit() {
   const result = await new Promise((resolve) =>
     dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true })
   );
-  if (result !== 'submit') return;
+  if (result !== 'submit' || paper !== draft) return;
   busy = true;
   const id = paper.id;
   const fields = [...$('paper-form').querySelectorAll('fieldset')];
   fields.forEach((f) => (f.disabled = true));
   try {
     await flush();
-    const receipt = await api('/me/attempts/' + id + '/submit', 'POST');
+    if (paper !== draft) return;
+    const receipt = await api('/me/attempts/' + id + '/submit', 'POST', undefined, draft.revision);
+    if (paper !== draft) return;
     paper.status = receipt.status;
     await openPaper(id);
     message('交卷成功，已保存第 ' + receipt.attemptNo + ' 次作答。');

@@ -77,11 +77,60 @@ class AttemptWorkflowTest {
     }
 
     void answer(long attemptId, TestAccounts client, String judgment) throws Exception {
-        http.perform(write(put("/api/v1/me/attempts/" + attemptId + "/answers"), client).content("""
+        http.perform(write(put("/api/v1/me/attempts/" + attemptId + "/answers"), client).header("X-Draft-Revision", 0).content("""
                 {"answers":[{"questionId":4001,"answerText":"A"},
                     {"questionId":4002,"answerText":"%s"},
                     {"questionId":4003,"answerText":"明确负责人、交付物与验收标准。"}]}
                 """.formatted(judgment))).andExpect(status().isOk());
+    }
+
+    @Test void anotherTabCannotReplaceOrSubmitADifferentDraft() throws Exception {
+        long id = start(newQuiz(1, true), student);
+        String path = "/api/v1/me/attempts/" + id;
+        var other = TestAccounts.login(http, "demo-a");
+        String first = "{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"}]}";
+        String second = first.replace("\"A\"", "\"B\"");
+        http.perform(write(put(path + "/answers"), student).header("X-Draft-Revision", 0).content(first))
+                .andExpect(status().isOk());
+        http.perform(write(put(path + "/answers"), other).header("X-Draft-Revision", 0).content(second))
+                .andExpect(status().isConflict());
+        http.perform(write(post(path + "/submit"), other).header("X-Draft-Revision", 0))
+                .andExpect(status().isConflict());
+        http.perform(read(path + "/paper")).andExpect(jsonPath("$.data.revision").value(1))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.questions[0].answerText").value("A"));
+        http.perform(write(post(path + "/submit"), student).header("X-Draft-Revision", 1))
+                .andExpect(status().isOk());
+    }
+
+    @Test void writesRequireTheVersionOfTheOpenPaper() throws Exception {
+        long id = start(newQuiz(1, false), student);
+        String path = "/api/v1/me/attempts/" + id;
+        http.perform(write(post(path + "/submit"), student)).andExpect(status().isBadRequest());
+        http.perform(write(put(path + "/answers"), student)
+                .content("{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"}]}"))
+                .andExpect(status().isBadRequest());
+        http.perform(read(path + "/paper")).andExpect(jsonPath("$.data.revision").value(0));
+    }
+
+    @Test void publicationClosesNewAttemptsAndExistingDrafts() throws Exception {
+        long quiz = newQuiz(2, true);
+        long id = start(quiz, student);
+        var other = admin.resetAndLogin(http, 102, "demo-b");
+        db.update("INSERT INTO grade_publications (quiz_id, published_by) VALUES (?, 2)", quiz);
+        for (var user : List.of(other, student)) {
+            http.perform(write(post("/api/v1/quizzes/" + quiz + "/attempts"), user)).andExpect(status().isConflict());
+        }
+        String path = "/api/v1/me/attempts/" + id;
+        http.perform(write(put(path + "/answers"), student).header("X-Draft-Revision", 0)
+                .content("{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"}]}"))
+                .andExpect(status().isConflict());
+        http.perform(write(post(path + "/submit"), student).header("X-Draft-Revision", 0))
+                .andExpect(status().isConflict());
+        http.perform(read(path + "/paper")).andExpect(jsonPath("$.data.gradesPublished").value(true))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"));
+        http.perform(read("/api/v1/me/quizzes/" + quiz + "/requirements"))
+                .andExpect(jsonPath("$.data.gradesPublished").value(true));
     }
 
     @Test void listsOnlyPublishedQuizzesInEnrolledCourse() throws Exception {
@@ -137,7 +186,7 @@ class AttemptWorkflowTest {
         long id = start(quizId, student);
         answer(id, student, "FALSE");
         db.update("UPDATE questions SET correct_answer = 'B' WHERE id = 4001");
-        for (int retry = 0; retry < 2; retry++) http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student))
+        for (int retry = 0; retry < 2; retry++) http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student).header("X-Draft-Revision", 1))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id))
                 .andExpect(jsonPath("$.data.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.data.objectiveScore").doesNotHaveJsonPath())
@@ -147,7 +196,7 @@ class AttemptWorkflowTest {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM attempts WHERE quiz_id = ?", Integer.class, quizId)).isEqualTo(1);
         assertThat(db.queryForObject("SELECT score FROM answers WHERE attempt_id = ? AND question_id = 4003", BigDecimal.class, id)).isNull();
         http.perform(write(post("/api/v1/quizzes/" + quizId + "/attempts"), student)).andExpect(status().isConflict());
-        http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student)
+        http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student).header("X-Draft-Revision", 0)
                 .content("{\"answers\":[{\"questionId\":4002,\"answerText\":\"TRUE\"}]}"))
                 .andExpect(status().isConflict());
         http.perform(read("/api/v1/me/courses/1001/quizzes")).andExpect(jsonPath("$.data[0].status").value("SUBMITTED"));
@@ -156,7 +205,7 @@ class AttemptWorkflowTest {
     @Test void objectiveOnlyPaperIsGradedAndBlankIsZero() throws Exception {
         long quizId = newQuiz(1, false);
         long id = start(quizId, student);
-        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student)).andExpect(status().isOk())
+        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student).header("X-Draft-Revision", 0)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("GRADED"))
                 .andExpect(jsonPath("$.data.objectiveScore").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.pendingManualGrading").value(false));
@@ -178,7 +227,7 @@ class AttemptWorkflowTest {
                 "{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"},{\"questionId\":9999,\"answerText\":\"A\"}]}",
                 "{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"},{\"questionId\":4001,\"answerText\":\"B\"}]}"
         };
-        for (String body : bodies) http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student).content(body))
+        for (String body : bodies) http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student).header("X-Draft-Revision", 0).content(body))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
         assertThat(db.queryForObject("SELECT COUNT(answer_text) FROM answers WHERE attempt_id = ?", Integer.class, id)).isZero();
         http.perform(read("/api/v1/me/quizzes/-1/requirements")).andExpect(status().isBadRequest());
@@ -187,9 +236,9 @@ class AttemptWorkflowTest {
     @Test void limitAllowsExactlyConfiguredNumberOfSubmissions() throws Exception {
         long quizId = newQuiz(2, false);
         long first = start(quizId, student);
-        http.perform(write(post("/api/v1/me/attempts/" + first + "/submit"), student)).andExpect(status().isOk());
+        http.perform(write(post("/api/v1/me/attempts/" + first + "/submit"), student).header("X-Draft-Revision", 0)).andExpect(status().isOk());
         long second = start(quizId, student); assertThat(second).isNotEqualTo(first);
-        http.perform(write(post("/api/v1/me/attempts/" + second + "/submit"), student)).andExpect(status().isOk())
+        http.perform(write(post("/api/v1/me/attempts/" + second + "/submit"), student).header("X-Draft-Revision", 0)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.attemptNo").value(2));
         http.perform(write(post("/api/v1/quizzes/" + quizId + "/attempts"), student)).andExpect(status().isConflict());
     }
@@ -202,8 +251,8 @@ class AttemptWorkflowTest {
                 .andExpect(status().isOk());
         http.perform(write(post("/api/v1/quizzes/" + quizId + "/attempts"), other))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
-        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student)).andExpect(status().isConflict());
-        http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student)
+        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student).header("X-Draft-Revision", 0)).andExpect(status().isConflict());
+        http.perform(write(put("/api/v1/me/attempts/" + id + "/answers"), student).header("X-Draft-Revision", 0)
                 .content("{\"answers\":[{\"questionId\":4001,\"answerText\":\"A\"}]}"))
                 .andExpect(status().isConflict());
         http.perform(write(post("/api/v1/me/attempts/5001/submit"), student)).andExpect(status().isOk())
@@ -258,7 +307,7 @@ class AttemptWorkflowTest {
         request.setSession(teacher.session());
         assertThatThrownBy(() -> service.gradeShortAnswer(id, 4003, new BigDecimal("40"), "评语"))
                 .hasMessageContaining("草稿");
-        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student))
+        http.perform(write(post("/api/v1/me/attempts/" + id + "/submit"), student).header("X-Draft-Revision", 1))
                 .andExpect(status().isOk());
         assertThat(service.submittedForReview(quizId)).hasSize(1);
         for (String invalid : List.of("51", "-1", "1.001")) assertThatThrownBy(() ->

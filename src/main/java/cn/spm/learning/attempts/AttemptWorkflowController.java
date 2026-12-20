@@ -59,12 +59,16 @@ class AttemptWorkflowController {
     ApiResponse<Detail> paper(@PathVariable long attemptId) { return ApiResponse.ok(service.detail(attemptId)); }
 
     @PutMapping("/me/attempts/{attemptId}/answers")
-    ApiResponse<Receipt> save(@PathVariable long attemptId, @Valid @RequestBody SaveAnswers request) {
-        return ApiResponse.ok(service.save(attemptId, request));
+    ApiResponse<Receipt> save(@PathVariable long attemptId, @Valid @RequestBody SaveAnswers request,
+                              @RequestHeader(name = "X-Draft-Revision", required = false) Long revision) {
+        return ApiResponse.ok(service.save(attemptId, request, revision));
     }
 
     @PostMapping("/me/attempts/{attemptId}/submit")
-    ApiResponse<Receipt> submit(@PathVariable long attemptId) { return ApiResponse.ok(service.submit(attemptId)); }
+    ApiResponse<Receipt> submit(@PathVariable long attemptId,
+                                @RequestHeader(name = "X-Draft-Revision", required = false) Long revision) {
+        return ApiResponse.ok(service.submit(attemptId, revision));
+    }
 
     @GetMapping("/me/wrong-questions")
     ApiResponse<List<WrongQuestion>> wrongQuestions() { return ApiResponse.ok(service.wrongQuestions()); }

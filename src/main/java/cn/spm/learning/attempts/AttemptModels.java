@@ -15,19 +15,19 @@ public final class AttemptModels {
     public record Course(long id, String title, String status) {}
     public record QuizSummary(long id, String title, String requirements, int maxAttempts,
                               int usedAttempts, Long currentAttemptId, String status,
-                              BigDecimal totalPoints, int questionCount, Instant publishedAt) {}
+                              BigDecimal totalPoints, int questionCount, Instant publishedAt, boolean gradesPublished) {}
     public record Question(long questionId, String type, String content, List<String> options,
                            BigDecimal points, String answerText) {}
     public record Requirements(long id, long courseId, String title, String requirements,
-                               int maxAttempts, int usedAttempts, boolean courseArchived,
+                               int maxAttempts, int usedAttempts, boolean courseArchived, boolean gradesPublished,
                                List<Question> questions, BigDecimal totalPoints) {}
     public record Receipt(long id, long quizId, String status, int attemptNo,
                           Instant submittedAt, @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal objectiveScore,
-                          boolean pendingManualGrading) {}
+                          boolean pendingManualGrading, long revision) {}
     public record Detail(long id, long quizId, long courseId, String title, String status, int attemptNo,
                          Instant submittedAt, @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal objectiveScore,
                          boolean pendingManualGrading,
-                         boolean courseArchived, List<Question> questions) {}
+                         boolean courseArchived, boolean gradesPublished, long revision, List<Question> questions) {}
     public record AnswerInput(@Positive long questionId, @Size(max = 20000) String answerText) {}
     public record SaveAnswers(@NotEmpty List<@NotNull @Valid AnswerInput> answers) {}
     public record PracticeInput(@NotBlank @Size(max = 20000) String answerText) {}

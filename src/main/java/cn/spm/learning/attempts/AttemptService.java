@@ -46,7 +46,8 @@ public class AttemptService {
         var items = repo.items(quizId, null);
         return new Requirements(quiz.id(), quiz.courseId(), quiz.title(), quiz.requirements(), quiz.maxAttempts(),
                 (int) repo.attempts(quizId, studentId).stream().filter(a -> !"DRAFT".equals(a.status())).count(),
-                "ARCHIVED".equals(quiz.courseStatus()), items.stream().map(this::question).toList(), total(items));
+                "ARCHIVED".equals(quiz.courseStatus()), repo.published(quizId),
+                items.stream().map(this::question).toList(), total(items));
     }
 
     public Receipt start(long quizId) {
@@ -55,6 +56,7 @@ public class AttemptService {
         repo.lockQuiz(quizId);
         var quiz = publishedQuiz(quizId, studentId);
         guard.quiz(quizId);
+        requireUnpublished(quizId);
         var previous = repo.attempts(quizId, studentId);
         var draft = previous.stream().filter(a -> "DRAFT".equals(a.status())).findFirst();
         if (draft.isPresent()) return receipt(draft.get());
@@ -67,23 +69,28 @@ public class AttemptService {
     }
 
     public Detail detail(long attemptId) {
-        var attempt = ownAttempt(attemptId, access.student());
+        long studentId = access.student();
+        ownAttempt(attemptId, studentId);
+        // 保持题目和版本来自同一次保存，避免读到版本号与答案不一致的答卷。
+        repo.lockAttempt(attemptId);
+        var attempt = ownAttempt(attemptId, studentId);
         var quiz = repo.quiz(attempt.quizId());
         var receipt = receipt(attempt);
         return new Detail(attempt.id(), attempt.quizId(), quiz.courseId(), quiz.title(), attempt.status(),
                 attempt.attemptNo(), attempt.submittedAt(), receipt.objectiveScore(), receipt.pendingManualGrading(),
-                "ARCHIVED".equals(quiz.courseStatus()),
+                "ARCHIVED".equals(quiz.courseStatus()), repo.published(quiz.id()), attempt.revision(),
                 repo.items(attempt.quizId(), attempt.id()).stream().map(this::question).toList());
     }
 
     public Receipt receipt(long attemptId) { return receipt(ownAttempt(attemptId, access.student())); }
 
-    public Receipt save(long attemptId, SaveAnswers request) {
+    public Receipt save(long attemptId, SaveAnswers request, Long revision) {
         long studentId = access.student();
         var attempt = ownAttempt(attemptId, studentId);
+        repo.lockQuiz(attempt.quizId());
         repo.lockAttempt(attemptId);
         attempt = ownAttempt(attemptId, studentId);
-        editable(attempt);
+        editable(attempt, revision);
         var items = repo.items(attempt.quizId(), attempt.id());
         Map<Long, AttemptRepository.Item> byId = new HashMap<>();
         items.forEach(item -> byId.put(item.questionId(), item));
@@ -97,17 +104,19 @@ public class AttemptService {
                     input.answerText(), true);
         }
         for (var input : request.answers()) repo.saveAnswer(attemptId, input.questionId(), input.answerText());
-        return receipt(attempt);
+        repo.advanceRevision(attemptId);
+        return receipt(repo.attempt(attemptId));
     }
 
-    public Receipt submit(long attemptId) {
+    public Receipt submit(long attemptId, Long revision) {
         long studentId = access.student();
         var attempt = ownAttempt(attemptId, studentId);
+        repo.lockQuiz(attempt.quizId());
         repo.lockAttempt(attemptId);
         attempt = ownAttempt(attemptId, studentId);
         // 已提交回执优先返回：网络重试、重复点击、课程后续归档均不生成第二次交卷。
         if (!"DRAFT".equals(attempt.status())) return receipt(attempt);
-        editable(attempt);
+        editable(attempt, revision);
         var items = repo.items(attempt.quizId(), attempt.id());
         if (items.isEmpty()) throw AttemptException.conflict("试卷没有题目");
         for (var item : items) {
@@ -127,6 +136,7 @@ public class AttemptService {
         var attempt = repo.attempt(attemptId);
         var quiz = repo.quiz(attempt.quizId());
         long teacherId = access.teacher(quiz.courseId());
+        repo.lockQuiz(quiz.id());
         repo.lockAttempt(attemptId);
         attempt = repo.attempt(attemptId);
         if ("DRAFT".equals(attempt.status())) throw AttemptException.conflict("草稿答卷不能批改");
@@ -194,9 +204,18 @@ public class AttemptService {
         return attempt;
     }
 
-    private void editable(AttemptRepository.Attempt attempt) {
+    private void requireUnpublished(long quizId) {
+        if (repo.published(quizId)) throw AttemptException.conflict("成绩已发布，不能再作答或交卷");
+    }
+
+    private void editable(AttemptRepository.Attempt attempt, Long revision) {
         if (!"DRAFT".equals(attempt.status())) throw AttemptException.conflict("已交答卷不能修改");
         guard.attempt(attempt.id());
+        requireUnpublished(attempt.quizId());
+        if (revision == null || revision < 0) throw AttemptException.invalid("请重新打开答卷获取草稿版本");
+        if (revision != attempt.revision()) {
+            throw AttemptException.conflict("其他页面已更新答卷，本次操作未生效。请先复制要保留的答案，再刷新核对");
+        }
     }
 
     private Receipt receipt(AttemptRepository.Attempt attempt) {
@@ -209,7 +228,7 @@ public class AttemptService {
             }
         }
         return new Receipt(attempt.id(), attempt.quizId(), attempt.status(), attempt.attemptNo(), attempt.submittedAt(),
-                objective, "SUBMITTED".equals(attempt.status()));
+                objective, "SUBMITTED".equals(attempt.status()), attempt.revision());
     }
 
     private Question question(AttemptRepository.Item item) {

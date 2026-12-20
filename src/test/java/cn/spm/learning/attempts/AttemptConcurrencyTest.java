@@ -44,12 +44,12 @@ class AttemptConcurrencyTest {
     }
 
     private void save(TestAccounts user, long id, List<AttemptModels.AnswerInput> answers) throws Exception {
-        perform(user, put("/api/v1/me/attempts/{id}/answers", id).contentType("application/json")
+        perform(user, put("/api/v1/me/attempts/{id}/answers", id).header("X-Draft-Revision", 0).contentType("application/json")
                 .content(json.writeValueAsBytes(new AttemptModels.SaveAnswers(answers))));
     }
 
     private long submit(TestAccounts user, long id, String status) throws Exception {
-        var receipt = perform(user, post("/api/v1/me/attempts/{id}/submit", id));
+        var receipt = perform(user, post("/api/v1/me/attempts/{id}/submit", id).header("X-Draft-Revision", 1));
         assertThat(receipt.path("status").asText()).isEqualTo(status);
         return receipt.required("id").longValue();
     }
