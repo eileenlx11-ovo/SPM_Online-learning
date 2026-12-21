@@ -1,45 +1,63 @@
 package cn.spm.learning.grades;
 
-import cn.spm.learning.accounts.CurrentUser;
 import cn.spm.learning.common.ApiResponse;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RestController;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.OffsetDateTime;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import java.nio.charset.StandardCharsets;
+import static cn.spm.learning.grades.GradeService.*;
 
 @RestController
+@RequestMapping("/api/v1")
 class GradeController {
-    private final JdbcClient db;
-    private final CurrentUser currentUser;
+    private final GradeService service;
+    GradeController(GradeService service) { this.service = service; }
 
-    GradeController(JdbcClient db, CurrentUser currentUser) {
-        this.db = db;
-        this.currentUser = currentUser;
+    @GetMapping("/grades/context")
+    ApiResponse<?> context() { return ApiResponse.ok(service.context()); }
+
+    @GetMapping("/me/grades")
+    ApiResponse<?> history() { return ApiResponse.ok(service.mine(null)); }
+
+    @GetMapping("/me/grades/{attemptId}")
+    ApiResponse<?> get(@PathVariable long attemptId) {
+        var grades = service.mine(positive(attemptId));
+        if (grades.isEmpty()) throw new Failure(404,"找不到对应的资源");
+        return ApiResponse.ok(grades.getFirst());
     }
 
-    record Grade(long attemptId, long quizId, BigDecimal totalScore, Instant publishedAt) {}
+    @GetMapping("/quizzes/{quizId}/grades")
+    ApiResponse<?> report(@PathVariable long quizId) {
+        return ApiResponse.ok(service.report(positive(quizId)));
+    }
 
-    @GetMapping("/api/v1/me/grades/{attemptId}")
-    ApiResponse<Grade> get(@PathVariable long attemptId) {
-        var result = db.sql("""
-                SELECT a.id AS attempt_id, a.quiz_id, SUM(s.score) AS total_score, p.published_at
-                FROM attempts a JOIN grade_publications p ON p.quiz_id = a.quiz_id
-                JOIN answers s ON s.attempt_id = a.id
-                WHERE a.id = ? AND a.student_id = ? AND a.status = 'GRADED'
-                GROUP BY a.id, a.quiz_id, p.published_at
-                HAVING COUNT(s.score) = (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = a.quiz_id)
-                """)
-                .params(attemptId, currentUser.requireId())
-                .query((rs, row) -> new Grade(
-                        rs.getLong("attempt_id"),
-                        rs.getLong("quiz_id"),
-                        rs.getBigDecimal("total_score"),
-                        rs.getObject("published_at", OffsetDateTime.class).toInstant()))
-                .single();
-        return ApiResponse.ok(result);
+    @PostMapping("/quizzes/{quizId}/grades/publish")
+    ApiResponse<?> publish(@PathVariable long quizId,
+                           @RequestHeader(value="X-CSRF-Token", required=false) String token) {
+        return ApiResponse.ok(service.publish(positive(quizId),token));
+    }
+
+    @GetMapping("/quizzes/{quizId}/grades.csv")
+    ResponseEntity<byte[]> csv(@PathVariable long quizId) {
+        return ResponseEntity.ok().header("Content-Type","text/csv;charset=UTF-8")
+                .header("Cache-Control","no-store")
+                .header("Content-Disposition","attachment; filename=grades-" + quizId + ".csv")
+                .body(service.csv(positive(quizId)).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private long positive(long id) {
+        if (id<=0) throw new Failure(400,"编号应为正整数");
+        return id;
+    }
+
+    @ExceptionHandler(Failure.class)
+    ResponseEntity<?> error(Failure failure) {
+        String code = switch (failure.status) {
+            case 400 -> "INVALID_ARGUMENT";
+            case 401 -> "UNAUTHENTICATED";
+            case 403 -> "FORBIDDEN";
+            case 404 -> "NOT_FOUND";
+            default -> "CONFLICT";
+        };
+        return ResponseEntity.status(failure.status).body(ApiResponse.error(code,failure.getMessage()));
     }
 }
