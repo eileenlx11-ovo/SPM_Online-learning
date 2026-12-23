@@ -52,6 +52,7 @@ class QuizService {
             throw QuizException.invalid("测验标题不能超过 160 个字符");
         }
         String requirements = request.requirements() == null ? "" : request.requirements().trim();
+        QuizValidation.checkText(requirements, "作答说明");
         int maxAttempts = request.maxAttempts() == null ? 1 : request.maxAttempts();
         if (maxAttempts <= 0) {
             throw QuizException.invalid("限交次数必须大于 0");
@@ -87,6 +88,9 @@ class QuizService {
                     .orElseThrow(() -> QuizException.notFound("题目不存在：" + item.questionId()));
             if (question.courseId() != courseId) {
                 throw QuizException.invalid("题目不属于该课程：" + item.questionId());
+            }
+            if ("SINGLE".equals(question.type())) {
+                QuizValidation.singleAnswer(options(question.optionsJson()), question.correctAnswer());
             }
             snapshot.add(new QuizRepository.QuestionRow(question.id(), i + 1, question.type(),
                     question.knowledgePoint(), question.difficulty(), question.content(),
@@ -125,8 +129,15 @@ class QuizService {
         if (!"DRAFT".equals(row.status())) {
             throw QuizException.conflict("只有草稿测验可以发布");
         }
-        if (quizzes.questionCount(quizId) == 0) {
+        var snapshot = quizzes.findQuestions(quizId);
+        if (snapshot.isEmpty()) {
             throw QuizException.invalid("试卷至少需要一道题");
+        }
+        // 旧草稿保存的是组卷时的快照，修改题库不会修正其中的选项。
+        for (var question : snapshot) {
+            if ("SINGLE".equals(question.type())) {
+                QuizValidation.singleAnswer(options(question.optionsJson()), question.correctAnswer());
+            }
         }
         if (quizzes.publish(quizId, Instant.now()) == 0) {
             throw QuizException.conflict("只有草稿测验可以发布");

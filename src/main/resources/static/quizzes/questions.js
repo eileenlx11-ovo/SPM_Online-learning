@@ -1,8 +1,9 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
   numberOrNull, requireTeacher, loadTeacherCourses, loadChapters, chapterTitle, stripOptionPrefix
-} from './common.js?v=20261220b';
+} from './common.js?v=20261223a';
 
+let courseVersion = 0;
 const state = {
   courseId: null,
   chapters: [],
@@ -45,10 +46,13 @@ function setFormError(text) {
   box.hidden = !text;
 }
 
-async function refreshChapters() {
+async function refreshChapters(version) {
   try {
-    state.chapters = await loadChapters(state.courseId);
+    const chapters = await loadChapters(state.courseId);
+    if (version !== courseVersion) return;
+    state.chapters = chapters;
   } catch (error) {
+    if (version !== courseVersion) return;
     state.chapters = [];
     showMessage('加载章节失败：' + error.message, true);
   }
@@ -71,11 +75,15 @@ async function refreshChapters() {
 }
 
 async function loadQuestions() {
+  const version = courseVersion;
   $('#question-list').innerHTML = '<p class="loading">正在加载题目…</p>';
   try {
-    state.questions = await api(`/courses/${state.courseId}/questions`);
+    const questions = await api(`/courses/${state.courseId}/questions`);
+    if (version !== courseVersion) return;
+    state.questions = questions;
     renderQuestionTable();
   } catch (error) {
+    if (version !== courseVersion) return;
     state.questions = [];
     $('#question-list').innerHTML = '';
     $('#question-count').textContent = '';
@@ -177,10 +185,10 @@ function renumberOptions() {
   });
 }
 
-function addOptionRow(value = '', checked = false) {
+function addOptionRow(value = '', checked = false, restoring = false) {
   const rowsBox = $('#option-rows');
-  if (rowsBox.children.length >= 8) {
-    setFormError('单选题最多支持 8 个选项。');
+  if (!restoring && rowsBox.children.length >= 26) {
+    setFormError('单选题最多支持 A 到 Z 共 26 个选项。');
     return;
   }
   const row = document.createElement('div');
@@ -206,7 +214,7 @@ function setOptionRows(options, answerLetter) {
   rowsBox.innerHTML = '';
   const items = Array.isArray(options) && options.length ? options : ['', '', '', ''];
   const answerIndex = answerLetter ? answerLetter.toUpperCase().charCodeAt(0) - 65 : -1;
-  items.forEach((option, index) => addOptionRow(stripOptionPrefix(option), index === answerIndex));
+  items.forEach((option, index) => addOptionRow(stripOptionPrefix(option), index === answerIndex, true));
   while (rowsBox.children.length < 2) addOptionRow('', false);
   renumberOptions();
 }
@@ -240,6 +248,7 @@ function resetQuestionForm() {
 }
 
 function openQuestionDialog(questionId) {
+  if (state.submitting) return;
   resetQuestionForm();
   if (questionId) {
     const question = state.questions.find(item => item.id === questionId);
@@ -293,6 +302,10 @@ async function saveQuestion(event) {
   if (type === 'SINGLE') {
     const rows = $$('#option-rows .option-row');
     const texts = rows.map(row => row.querySelector('.opt-text').value.trim());
+    if (texts.length > 26) {
+      setFormError('请将选项调整至 26 个以内。');
+      return;
+    }
     if (texts.length < 2) {
       setFormError('单选题至少需要两个选项。');
       return;
@@ -326,19 +339,23 @@ async function saveQuestion(event) {
   };
 
   const questionId = $('#question-id').value;
+  const version = courseVersion;
   state.submitting = true;
   $('#question-submit').disabled = true;
   try {
     if (questionId) {
       const updated = await api(`/questions/${questionId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      if (version !== courseVersion) return;
       showMessage(`已保存题目 #${updated.id} 的修改。`);
     } else {
       const created = await api(`/courses/${state.courseId}/questions`, { method: 'POST', body: JSON.stringify(payload) });
+      if (version !== courseVersion) return;
       showMessage(`已新增题目 #${created.id}。`);
     }
     $('#question-dialog').close();
     await loadQuestions();
   } catch (error) {
+    if (version !== courseVersion) return;
     setFormError('保存题目失败：' + error.message);
   } finally {
     state.submitting = false;
@@ -347,6 +364,24 @@ async function saveQuestion(event) {
 }
 
 /* ---------- 事件绑定与启动 ---------- */
+
+async function onCourseChange() {
+  const courseId = Number($('#q-course').value);
+  if (!courseId) return;
+  const version = ++courseVersion;
+  state.courseId = courseId;
+  state.chapters = [];
+  state.questions = [];
+  $('#question-dialog').close();
+  $('#question-new').disabled = true;
+  $('#q-chapter').replaceChildren();
+  $('#question-chapter').replaceChildren();
+  $('#question-filter-reset').click();
+  await refreshChapters(version);
+  if (version !== courseVersion) return;
+  $('#question-new').disabled = false;
+  await loadQuestions();
+}
 
 function bindEvents() {
   $('#question-filter').addEventListener('submit', event => {
@@ -365,14 +400,7 @@ function bindEvents() {
     renderQuestionTable();
   });
 
-  $('#q-course').addEventListener('change', async event => {
-    const courseId = Number(event.target.value);
-    if (!courseId) return;
-    state.courseId = courseId;
-    $('#question-filter-reset').click();
-    await refreshChapters();
-    await loadQuestions();
-  });
+  $('#q-course').addEventListener('change', onCourseChange);
 
   $('#question-new').addEventListener('click', () => {
     if (!state.courseId) {
@@ -407,8 +435,7 @@ async function boot() {
       showMessage('当前账号还没有可管理的课程，请联系管理员将你加入课程。');
       return;
     }
-    await refreshChapters();
-    await loadQuestions();
+    await onCourseChange();
   } catch (error) {
     showMessage(error.message, true);
   }

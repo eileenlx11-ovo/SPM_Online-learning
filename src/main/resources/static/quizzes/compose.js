@@ -2,8 +2,9 @@ import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
   statusLabel, statusClass, formatPoints, formatDateTime, numberOrNull,
   requireTeacher, loadTeacherCourses, loadChapters
-} from './common.js?v=20261220b';
+} from './common.js?v=20261223a';
 
+let courseVersion = 0;
 const state = {
   courseId: null,
   chapters: [],
@@ -56,10 +57,13 @@ function renderNoCourse() {
 
 /* ---------- 章节与测验列表 ---------- */
 
-async function refreshChapters() {
+async function refreshChapters(version) {
   try {
-    state.chapters = await loadChapters(state.courseId);
+    const chapters = await loadChapters(state.courseId);
+    if (version !== courseVersion) return;
+    state.chapters = chapters;
   } catch (error) {
+    if (version !== courseVersion) return;
     state.chapters = [];
     showMessage('加载章节失败：' + error.message, true);
   }
@@ -85,14 +89,19 @@ async function refreshChapters() {
   }
 }
 
+let quizListVersion = 0;
 async function loadQuizzes() {
   if (!state.courseId) return;
+  const version = ++quizListVersion;
   const wrap = $('#quiz-list');
   wrap.innerHTML = '<p class="loading">正在加载测验…</p>';
   try {
-    state.quizzes = await api(`/courses/${state.courseId}/quizzes`);
+    const quizzes = await api(`/courses/${state.courseId}/quizzes`);
+    if (version !== quizListVersion) return;
+    state.quizzes = quizzes;
     renderQuizTable();
   } catch (error) {
+    if (version !== quizListVersion) return;
     state.quizzes = [];
     wrap.innerHTML = '';
     showMessage('加载测验列表失败：' + error.message, true);
@@ -144,14 +153,18 @@ function renderQuizTable() {
 
 async function publishQuiz(quizId, button) {
   const quiz = state.quizzes.find(item => item.id === quizId);
-  const name = quiz ? `《${quiz.title}》` : ` #${quizId}`;
+  if (!quiz || !button.isConnected) return;
+  const version = courseVersion;
+  const name = `《${quiz.title}》`;
   if (!window.confirm(`确定发布测验${name}吗？\n发布后题目与分值将锁定，学生即可看到该测验。`)) return;
   button.disabled = true;
   try {
     const published = await api(`/quizzes/${quizId}/publish`, { method: 'POST' });
+    if (version !== courseVersion) return;
     showMessage(`测验 #${published.id}《${published.title}》已发布。`);
     await loadQuizzes();
   } catch (error) {
+    if (version !== courseVersion) return;
     button.disabled = false;
     showMessage('发布失败：' + error.message, true);
   }
@@ -160,12 +173,16 @@ async function publishQuiz(quizId, button) {
 /* ---------- 从题库选题 ---------- */
 
 async function loadQuestions() {
+  const version = courseVersion;
   $('#compose-questions').innerHTML = '<p class="loading">正在加载题库…</p>';
   try {
-    state.questions = await api(`/courses/${state.courseId}/questions`);
+    const questions = await api(`/courses/${state.courseId}/questions`);
+    if (version !== courseVersion) return;
+    state.questions = questions;
     renderPicker();
     renderPicked();
   } catch (error) {
+    if (version !== courseVersion) return;
     state.questions = [];
     $('#compose-questions').innerHTML = '';
     $('#picker-count').textContent = '';
@@ -368,6 +385,7 @@ async function saveQuiz(event) {
     }))
   };
 
+  const version = courseVersion;
   state.submitting = true;
   const button = $('#quiz-submit');
   button.disabled = true;
@@ -376,10 +394,12 @@ async function saveQuiz(event) {
       method: 'POST',
       body: JSON.stringify(payload)
     });
+    if (version !== courseVersion) return;
     showMessage(`已创建草稿测验 #${quiz.id}《${quiz.title}》，共 ${quiz.questionCount} 题，总分 ${formatPoints(quiz.totalPoints)} 分。`);
     resetBuilder();
     await loadQuizzes();
   } catch (error) {
+    if (version !== courseVersion) return;
     showMessage('创建测验失败：' + error.message, true);
   } finally {
     state.submitting = false;
@@ -392,14 +412,21 @@ async function saveQuiz(event) {
 async function onCourseChange() {
   const courseId = Number($('#compose-course').value);
   if (!courseId) return;
+  const version = ++courseVersion;
   state.courseId = courseId;
-  state.selected.clear();
+  state.chapters = [];
+  state.questions = [];
+  state.quizzes = [];
+  $('#pick-chapter').replaceChildren();
+  $('#quiz-chapter').replaceChildren();
+  resetBuilder();
   $('#pick-type').value = '';
   $('#pick-difficulty').value = '';
   $('#pick-knowledge').value = '';
-  await refreshChapters();
-  resetBuilder();
-  await Promise.all([loadQuestions(), loadQuizzes()]);
+  const quizzes = loadQuizzes();
+  await refreshChapters(version);
+  if (version !== courseVersion) return;
+  await Promise.all([loadQuestions(), quizzes]);
 }
 
 function bindEvents() {
@@ -434,8 +461,7 @@ async function boot() {
       showMessage('当前账号还没有可管理的课程，请联系管理员将你加入课程。');
       return;
     }
-    await refreshChapters();
-    await Promise.all([loadQuestions(), loadQuizzes()]);
+    await onCourseChange();
   } catch (error) {
     showMessage(error.message, true);
   }

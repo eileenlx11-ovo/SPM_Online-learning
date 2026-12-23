@@ -110,6 +110,7 @@ class QuestionService {
         if (content == null || content.isBlank()) {
             throw QuizException.invalid("题干不能为空");
         }
+        QuizValidation.checkText(content.trim(), "题干");
         if (chapterId != null && !questions.chapterInCourse(chapterId, courseId)) {
             throw QuizException.invalid("章节不属于该课程");
         }
@@ -118,21 +119,9 @@ class QuestionService {
         String optionsJson = null;
         switch (type) {
             case "SINGLE" -> {
-                if (options == null || options.size() < 2) {
-                    throw QuizException.invalid("单选题至少需要两个选项");
-                }
-                if (options.stream().anyMatch(o -> o == null || o.isBlank())) {
-                    throw QuizException.invalid("选项内容不能为空");
-                }
+                answer = QuizValidation.singleAnswer(options, answer);
                 optionsJson = writeOptions(options);
-                if (answer == null || answer.isBlank()) {
-                    throw QuizException.invalid("单选题必须填写正确答案");
-                }
-                answer = answer.toUpperCase(Locale.ROOT);
-                int index = answer.length() == 1 ? answer.charAt(0) - 'A' : -1;
-                if (index < 0 || index >= options.size()) {
-                    throw QuizException.invalid("单选题答案必须是选项字母，例如 A、B、C");
-                }
+                QuizValidation.checkText(optionsJson, "单选题选项");
             }
             case "TRUE_FALSE" -> {
                 if (answer == null) {

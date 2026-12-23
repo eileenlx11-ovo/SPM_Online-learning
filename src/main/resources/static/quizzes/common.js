@@ -112,18 +112,33 @@ export function showMessage(text, error = false) {
 }
 
 let csrfToken = '';
+let reloading = false;
 
-/** 从 B 的会话接口取得当前会话的 CSRF 令牌，写请求统一放在 X-CSRF-Token 头里。 */
-async function refreshCsrf() {
-  const response = await fetch('/api/v1/auth/session', { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) {
-    csrfToken = '';
-    return '';
-  }
-  const body = await response.json().catch(() => null);
-  csrfToken = body?.data?.csrfToken || '';
-  return csrfToken;
+function resetSession() {
+  if (reloading) return;
+  reloading = true;
+  csrfToken = '';
+  document.querySelector('dialog[open]')?.close();
+  document.body.style.display = 'none';
+  location.reload();
 }
+
+async function checkSession() {
+  if (!csrfToken || reloading) return;
+  try {
+    const session = await api('/auth/session');
+    if (session?.csrfToken !== csrfToken) resetSession();
+  } catch {
+    resetSession();
+  }
+}
+
+if (typeof BroadcastChannel === 'function') {
+  new BroadcastChannel('spm-session').addEventListener('message', resetSession);
+}
+window.addEventListener('focus', checkSession);
+window.addEventListener('pageshow', event => { if (event.persisted) checkSession(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSession(); });
 
 export async function api(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
@@ -132,8 +147,8 @@ export async function api(path, options = {}) {
     headers['Content-Type'] = 'application/json';
   }
   if (method !== 'GET' && method !== 'HEAD' && !headers['X-CSRF-Token']) {
-    if (!csrfToken) await refreshCsrf();
-    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    if (!csrfToken) throw new Error('请重新登录教师账号。');
+    headers['X-CSRF-Token'] = csrfToken;
   }
   const response = await fetch('/api/v1' + path, {
     ...options, method, headers, credentials: 'same-origin', cache: 'no-store'
@@ -173,18 +188,12 @@ export function chapterTitle(chapters, chapterId) {
   return found ? found.title : `章节 #${chapterId}`;
 }
 
-/**
- * 教师页面统一入口：读取 /me 并确认当前身份为教师。
- * 校验通过前教师导航、用户信息和操作区保持隐藏，非教师只显示错误提示。
- */
+// 从同一个会话响应取得身份和写入令牌，避免换号时将两次请求的结果混用。
 export async function requireTeacher() {
-  let me;
-  try {
-    me = await api('/me');
-    await refreshCsrf();
-  } catch (error) {
-    throw new Error('读取当前身份失败：' + error.message);
-  }
+  const session = await api('/auth/session');
+  if (!session) throw new Error('请先登录教师账号。');
+  const me = session.account;
+  csrfToken = session.csrfToken;
   if (me.role !== 'TEACHER') {
     throw new Error('当前身份不是教师，本页面仅课程教师可用。');
   }

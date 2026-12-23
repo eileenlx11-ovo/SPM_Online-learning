@@ -56,6 +56,47 @@ class QuizApiTest {
     }
 
     @Test
+    void singleChoiceOptionsMustFitTheAnswerAlphabet() throws Exception {
+        var options = java.util.stream.IntStream.rangeClosed(1, 27).mapToObj(i -> "选项" + i).toList();
+        var valid = Map.of("type", "SINGLE", "knowledgePoint", "边界", "difficulty", "EASY",
+                "content", "选择最后一项", "options", options.subList(0, 26), "correctAnswer", "Z");
+        long id = createQuestion(json.writeValueAsString(valid));
+        mvc.perform(patch("/api/v1/questions/" + id).session(teacher.session())
+                        .header("X-CSRF-Token", teacher.csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("options", options, "correctAnswer", "["))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/courses/1001/questions").session(teacher.session())
+                        .header("X-CSRF-Token", teacher.csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("type", "SINGLE", "knowledgePoint", "边界",
+                                "difficulty", "EASY", "content", "选项过多", "options", options, "correctAnswer", "A"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void existingDraftWithUnsupportedOptionsCannotBePublished() throws Exception {
+        long id = createQuiz(1001, quizBody("旧草稿", List.of(Map.of("questionId", 4001, "points", 20))));
+        var options = java.util.stream.IntStream.rangeClosed(1, 27).mapToObj(i -> "选项" + i).toList();
+        db.update("UPDATE quiz_questions SET options_json=?,correct_answer='[' WHERE quiz_id=?",
+                json.writeValueAsString(options), id);
+        mvc.perform(write(teacher, post("/api/v1/quizzes/" + id + "/publish")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/quizzes/" + id).session(student.session())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void textLimitsApplyToStoredUtf8IncludingEncodedOptions() throws Exception {
+        String limit = "中".repeat(21845);
+        long question = createShort(limit, "长度");
+        expectBadQuestion(json.writeValueAsString(Map.of("type", "SHORT", "knowledgePoint", "长度",
+                "difficulty", "EASY", "content", limit + "a")));
+        expectBadQuestion(json.writeValueAsString(Map.of("type", "SINGLE", "knowledgePoint", "长度",
+                "difficulty", "EASY", "content", "选项长度", "options", List.of("一", limit), "correctAnswer", "A")));
+        var items = List.of(Map.of("questionId", question, "points", 20));
+        createQuiz(1001, json.writeValueAsString(Map.of("title", "边界", "requirements", limit, "questions", items)));
+        expectBadQuiz(1001, json.writeValueAsString(Map.of("title", "超长", "requirements", limit + "字", "questions", items)));
+    }
+
+    @Test
     void questionBankCrudValidationAndCsrf() throws Exception {
         String body = """
                 {"chapterId":1101,"type":"SINGLE","knowledgePoint":"模拟知识点一","difficulty":"EASY",
