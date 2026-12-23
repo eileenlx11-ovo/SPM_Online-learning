@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>教师作业管理 · SPM 在线学习</title>
+  <link rel="stylesheet" href="/assignments/assignments.css">
+  <script type="module" src="/assignments/teacher.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="/assignments/teacher.html"><span class="logo">SPM</span>作业与批改 · 教师</a>
+      <nav class="nav" aria-label="页面导航">
+        <a href="/assignments/student.html">学生作业</a>
+        <a href="/assignments/teacher.html" aria-current="page">教师管理</a>
+        <a href="/">本地联调</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <h1>作业管理</h1>
+        <p class="muted">发布作业与截止时间、查看学生提交、批量下载原件，并为每次提交保存分数与评语。</p>
+      </div>
+      <div class="identity" id="authArea" aria-live="polite"></div>
+    </section>
+
+    <div class="toolbar card">
+      <label for="courseId">课程编号
+        <input id="courseId" type="number" value="1001" min="1" step="1">
+      </label>
+      <button id="refresh" class="btn" type="button">刷新</button>
+      <span id="globalMessage" class="message" role="status" aria-live="polite"></span>
+    </div>
+
+    <section class="panel" aria-labelledby="createTitle">
+      <h2 id="createTitle">发布作业</h2>
+      <form id="createForm" novalidate>
+        <div class="form-grid">
+          <label class="field">作业标题（必填）
+            <input id="createTitleInput" name="title" type="text" maxlength="160" placeholder="例如：绘制工作分解结构图" required>
+          </label>
+          <label class="field">截止时间（必填，按本机时区填写）
+            <input id="createDueAt" name="dueAt" type="datetime-local" required>
+          </label>
+          <label class="field full">作业要求（必填）
+            <textarea id="createDescription" name="description" maxlength="5000" placeholder="写明作业要求、提交格式与评分要点" required></textarea>
+          </label>
+          <label class="field">满分（必填，最多两位小数）
+            <input id="createMaxScore" name="maxScore" type="number" min="0.01" max="99999.99" step="0.01" value="100" required>
+          </label>
+          <label class="field">作业附件（可选，单个文件不超过 30 MB）
+            <input id="createAttachment" name="attachment" type="file">
+            <span class="hint">学生可在作业详情中下载附件；不选附件也可以发布。</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn primary" data-status="PUBLISHED">发布作业</button>
+          <button type="submit" class="btn" data-status="DRAFT">保存为草稿</button>
+          <button type="reset" class="btn ghost">清空表单</button>
+          <span id="createMessage" class="message" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="editPanel" class="panel hidden" aria-labelledby="editTitle">
+      <h2 id="editTitle">编辑作业 <span id="editTarget" class="muted"></span></h2>
+      <form id="editForm" novalidate>
+        <div class="form-grid">
+          <label class="field">作业标题
+            <input id="editTitleInput" type="text" maxlength="160" required>
+          </label>
+          <label class="field">截止时间
+            <input id="editDueAt" type="datetime-local" required>
+          </label>
+          <label class="field full">作业要求
+            <textarea id="editDescription" maxlength="5000" required></textarea>
+          </label>
+          <label class="field">满分（已有学生提交后不能修改）
+            <input id="editMaxScore" type="number" min="0.01" max="99999.99" step="0.01" required>
+          </label>
+          <label class="field">作业附件（可选替换）
+            <span id="editAttachmentCurrent" class="hint"></span>
+            <input id="editAttachment" name="attachment" type="file">
+            <span class="hint">不选文件则保留原附件；选择新文件并保存后替换原附件（单个不超过 30 MB）。</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn primary">保存修改</button>
+          <button type="button" class="btn ghost" id="editCancel">取消</button>
+          <span id="editMessage" class="message" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="listTitle">
+      <h2 id="listTitle">作业列表</h2>
+      <div id="assignmentList" class="stack"></div>
+    </section>
+
+    <section id="submissionPanel" class="panel hidden" aria-labelledby="submissionTitle">
+      <div class="assignment-head">
+        <div>
+          <h2 id="submissionTitle">提交列表</h2>
+          <p id="submissionHint" class="muted"></p>
+        </div>
+        <div class="actions" style="margin-top:0">
+          <button type="button" class="btn" id="refreshSubmissions">刷新提交列表</button>
+          <button type="button" class="btn primary" id="archiveButton">批量下载提交文件（ZIP）</button>
+        </div>
+      </div>
+      <span id="submissionMessage" class="message" role="status" aria-live="polite"></span>
+      <div id="submissionTable" class="table-wrap"></div>
+    </section>
+
+    <footer class="foot">E · 作业与批改（WBS 1.3.3.1 发布作业、1.3.3.2 设置截止时间、1.3.3.3 批量下载提交文件、1.3.3.4 作业评分与评语）</footer>
+  </main>
+
+  <dialog id="gradeDialog" aria-labelledby="gradeTitle">
+    <form id="gradeForm" class="dialog-body" method="dialog" novalidate>
+      <h3 id="gradeTitle">评分与评语</h3>
+      <p id="gradeMeta" class="dialog-meta"></p>
+      <label class="field">分数（0 ~ 满分，最多两位小数）
+        <input id="gradeScore" type="number" min="0" step="0.01" required>
+      </label>
+      <label class="field">评语
+        <textarea id="gradeFeedback" maxlength="2000" placeholder="写给学生的评语，学生可在本人提交记录中看到原文"></textarea>
+      </label>
+      <span id="gradeMessage" class="message" role="status" aria-live="polite"></span>
+      <div class="actions" style="margin-top:4px">
+        <button type="submit" class="btn primary">保存评分</button>
+        <button type="button" class="btn ghost" id="gradeCancel">取消</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
