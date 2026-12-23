@@ -133,6 +133,34 @@ class GradeTest {
     }
 
     @Test
+    void removedStudentCannotLeaveAFrozenUnmarkedAttempt() throws Exception {
+        db.update("DELETE FROM grade_publications WHERE quiz_id=3001");
+        db.update("UPDATE attempts SET status='SUBMITTED',graded_at=NULL WHERE id=5001");
+        db.update("UPDATE answers SET score=NULL WHERE attempt_id=5001 AND question_id=4003");
+        db.update("DELETE FROM course_members WHERE user_id=101 AND course_id=1001");
+        http.perform(post(REPORT+"/publish").session(session).header("X-CSRF-Token",token()))
+                .andExpect(status().isConflict());
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM grade_publications",Integer.class)).isZero();
+        http.perform(get(REPORT).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grades.length()").value(1))
+                .andExpect(jsonPath("$.data.grades[0].studentId").value(102))
+                .andExpect(jsonPath("$.data.pending").value(0))
+                .andExpect(jsonPath("$.data.gradingComplete").value(false));
+        http.perform(get(REPORT+".csv").session(session)).andExpect(status().isConflict());
+
+        db.update("UPDATE attempts SET status='GRADED',graded_at=CURRENT_TIMESTAMP WHERE id=5001");
+        http.perform(post(REPORT+"/publish").session(session).header("X-CSRF-Token",token()))
+                .andExpect(status().isConflict());
+        db.update("UPDATE answers SET score=0 WHERE attempt_id=5001 AND question_id=4003");
+        http.perform(get(REPORT).session(session)).andExpect(jsonPath("$.data.gradingComplete").value(true));
+        http.perform(post(REPORT+"/publish").session(session).header("X-CSRF-Token",token()))
+                .andExpect(status().isOk());
+        String csv=http.perform(get(REPORT+".csv").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(csv).contains("学生乙").doesNotContain("学生甲");
+    }
+
+    @Test
     void rosterControlsReportAndExport() throws Exception {
         db.update("DELETE FROM course_members WHERE user_id=101 AND course_id=1001");
         http.perform(get(REPORT).session(session)).andExpect(status().isOk())

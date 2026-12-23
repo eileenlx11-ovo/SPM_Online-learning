@@ -48,6 +48,18 @@ class GradeRepository {
         db.sql("SELECT attempt_id FROM answers WHERE quiz_id=? FOR UPDATE").param(id).query(Long.class).list();
     }
 
+    // 发布会锁定整份测验。名单决定展示范围，但不能排除退课前已经提交的答卷。
+    boolean hasUnfinishedAttempt(long quiz) {
+        return db.sql("""
+                SELECT 1 FROM attempts a
+                LEFT JOIN quiz_questions t ON t.quiz_id=a.quiz_id
+                LEFT JOIN answers s ON s.attempt_id=a.id AND s.question_id=t.question_id
+                WHERE a.quiz_id=? AND a.status<>'DRAFT'
+                  AND (a.status<>'GRADED' OR s.score IS NULL)
+                LIMIT 1
+                """).param(quiz).query(Integer.class).optional().isPresent();
+    }
+
     void publish(long id, long teacher) {
         db.sql("INSERT INTO grade_publications(quiz_id,published_by) VALUES (?,?)").params(id,teacher).update();
     }

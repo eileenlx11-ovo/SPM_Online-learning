@@ -14,6 +14,35 @@ const bar = (name,n,max) => `<div class="chart"><span>${esc(name)}</span>
 const detail = g => `<button data-id="${g.attemptId}">评分详情</button>`
 let grades = []
 let version = 0
+let session
+let reloading = false
+
+function resetSession(){
+  if(reloading)return
+  reloading=true
+  version++
+  grades=[]
+  $('dialog').close()
+  $('article').replaceChildren()
+  app.replaceChildren()
+  $('#identity').textContent=''
+  location.reload()
+}
+
+async function checkSession(){
+  if(!session || reloading)return
+  try{
+    const current=await request('/auth/session')
+    if(current?.csrfToken!==session.csrfToken)resetSession()
+  }catch{resetSession()}
+}
+
+if(typeof BroadcastChannel==='function'){
+  new BroadcastChannel('spm-session').addEventListener('message',resetSession)
+}
+window.addEventListener('focus',checkSession)
+window.addEventListener('pageshow',event=>{if(event.persisted)checkSession()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession()})
 
 async function request(path,options={}) {
   const response = await fetch('/api/v1'+path,{cache:'no-store',...options})
@@ -55,6 +84,9 @@ async function teacher(ctx) {
   select.onchange=render
   async function render(){
     const seq=++version
+    grades=[]
+    $('dialog').close()
+    $('article').replaceChildren()
     const root=$('#report')
     const path='/quizzes/'+select.value+'/grades'
     root.textContent='正在汇总…'
@@ -72,12 +104,14 @@ async function teacher(ctx) {
           g.items.map(i=>'第'+i.positionNo+'题 '+(i.score??'待批')).join(' · '),score(g),detail(g)]):
           [[who,work,'缺交','—','—','—']]
       })
-      const blocked=r.pending>0||!grades.length
-      root.innerHTML=stats([['提交人数',r.submitted],['平均分',r.average??'—'],['待批答卷',r.pending]])+
+      const blocked=!r.gradingComplete
+      const hint=!grades.length?'暂无在课学生的答卷':r.pending?'全部批完后可发布':
+        '还有退课学生的答卷未批完，请到阅卷页完成批改。'
+      root.innerHTML=stats([['提交人数',r.submitted],['平均分',r.average??'—'],['在课学生待批答卷',r.pending]])+
         `<section><div class="row"><h2>成绩明细</h2><div>
         <button id="csv" ${blocked?'disabled':''}>导出 CSV</button>
         <button class="primary" id="publish" ${blocked||r.quiz.publishedAt?'disabled':''}>发布成绩</button></div></div>
-        <p>${r.quiz.publishedAt?'已发布 · '+date(r.quiz.publishedAt):blocked?'有答卷且全部批完后可发布':'待发布'} · 均分按答卷计算</p>
+        <p>${r.quiz.publishedAt?'已发布 · '+date(r.quiz.publishedAt):blocked?hint:'待发布'} · 均分按答卷计算</p>
         ${table(['学生','作业','答卷','逐题得分','测验总分','操作'],rows)}</section>
         <section><h2>测验得分</h2>${grades.map(g=>g.totalScore==null?'':bar(g.displayName+' #'+g.attemptId,g.totalScore,
           Number(g.items.reduce((sum,i)=>sum+i.points,0).toFixed(2)))).join('')||'暂无已批答卷'}</section>
@@ -88,16 +122,18 @@ async function teacher(ctx) {
         try{
           await request(path+'/publish',{method:'POST',headers:{'X-CSRF-Token':ctx.csrfToken}})
           if(seq===version)await render()
-        }catch(err){message.textContent=err.message;e.target.disabled=false}
+        }catch(err){if(seq===version){message.textContent=err.message;e.target.disabled=false}}
       }
       $('#csv').onclick=async()=>{
         try{
           const link=document.createElement('a')
-          link.href=URL.createObjectURL(await request(path+'.csv'))
+          const csv=await request(path+'.csv')
+          if(seq!==version)return
+          link.href=URL.createObjectURL(csv)
           link.download='成绩-'+r.quiz.id+'.csv'
           link.click()
           setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-        }catch(err){message.textContent=err.message}
+        }catch(err){if(seq===version)message.textContent=err.message}
       }
     }catch(err){if(seq===version)root.textContent=err.message}
   }
@@ -106,12 +142,22 @@ async function teacher(ctx) {
 
 $('#reload').onclick=()=>location.reload()
 try{
-  const session=await request('/auth/session')
+  session=await request('/auth/session')
   if(!session) throw Error('请先登录，再刷新成绩页面。')
   const ctx=await request('/grades/context')
+  if(ctx.user.id!==session.account.id) resetSession()
+  else if(!reloading) await renderAccount(ctx)
+}catch(err){message.textContent=err.message}
+
+async function renderAccount(ctx){
   $('#identity').textContent=ctx.user.displayName
   message.textContent=''
-  if(ctx.user.role==='STUDENT'){grades=await request('/me/grades');student()}
+  if(ctx.user.role==='STUDENT'){
+    const rows=await request('/me/grades')
+    if(reloading)return
+    grades=rows
+    student()
+  }
   else if(ctx.user.role==='TEACHER')await teacher({...ctx,csrfToken:session.csrfToken})
   else message.textContent='请使用学生或教师账号查看成绩。'
-}catch(err){message.textContent=err.message}
+}

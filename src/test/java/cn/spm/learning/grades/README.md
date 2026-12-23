@@ -16,14 +16,14 @@
 |1.2.4.4|发第二次测验，按名称与本地发布日期筛选。两次独立记录按发布时间倒序，退出课程后不可读取|twoQuizzesAndCourseIsolation 验证历史数据|
 |1.2.4.5|点甲的评分详情，依次核对 30、0、40 和教师评语。无标准答案字段|personalFeedbackAndPermissions|
 |1.3.5.2|核对作业 86、95 和测验 70、100。缺交、待批、已批 0 分分别显示|missingAndZeroAreDifferent|
-|1.3.5.3|新测验留一题待批，发布返回 409。批完后发布，重试只保留一条发布记录。无令牌返回 403|blockPendingThenPublishOnce|
+|1.3.5.3|新测验留一题待批，学生退课后仍禁止发布和导出。批完后发布，重试只保留一条发布记录。无令牌返回 403|blockPendingThenPublishOnce、removedStudentCannotLeaveAFrozenUnmarkedAttempt|
 |1.3.5.4|导出 CSV，用 UTF-8 打开，按答卷号对照页面逐题分及总分，两条数据|reportAndCsvAgree|
 |1.3.5.5|提交 2 人，均分 85，第一章 1 人完成。乙标记后刷新应变为 2 人|reportAndCsvAgree、missingAndZeroAreDifferent|
 
 ## 联调交接
 
 - B 提供 CurrentUser 和 GET /api/v1/auth/session。发布时用 X-CSRF-Token 提交会话令牌，后端执行 requireCsrf。GET /api/v1/grades/context 获取当前角色和可见测验。C 可将导航指向 /grades/index.html。
-- 教师选测验后 GET /api/v1/quizzes/{quizId}/grades。按任课教师的课程成员关系授权。D 的章节完成标记按课程成员统计，E 的作业按提交编号读取，作业分不并入测验分。
+- 教师选测验后 GET /api/v1/quizzes/{quizId}/grades。按任课教师的课程成员关系授权。pending 只统计当前名单内的待批答卷。gradingComplete 为真表示当前名单有提交，且整份测验的所有已交答卷都已批完。D 的章节完成标记按课程成员统计，E 的作业按提交编号读取，作业分不并入测验分。
 - F、G 按答卷及题号保存分数。发布前锁定测验、答卷和答案，核对每份非草稿答卷的批改状态和所有快照题。请 F、G 在发布后冻结交卷和评分，现有表仅记录测验发布时间，不保存发布时的分数副本。多次提交时每份答卷独立列示和计入均分，提交人数去重。
 - POST /api/v1/quizzes/{quizId}/grades/publish 写 grade_publications。G 据此归集错题，复练后核对原分。导出路径为 GET /api/v1/quizzes/{quizId}/grades.csv。首次发布时通过 A 的 AuditLog 服务记录 PUBLISH / GRADE，重复请求沿用原发布时间。
 - 学生 GET /api/v1/me/grades 或 /api/v1/me/grades/{attemptId}，仅返回本人的完整已发布成绩。页面按浏览器本地日期筛选，接口时间为 UTC。
