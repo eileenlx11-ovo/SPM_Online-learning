@@ -166,7 +166,7 @@ public class AttemptService {
         long studentId = access.student();
         collect(studentId);
         return repo.wrongBook(studentId).stream().map(w -> new WrongQuestion(w.questionId(), w.attemptId(),
-                w.quizId(), w.quizTitle(), w.type(), w.content(), options(w.optionsJson()), w.points(),
+                w.quizId(), w.courseId(), w.quizTitle(), w.type(), w.content(), options(w.optionsJson()), w.points(),
                 w.answerText(), w.practiceCount(), w.lastPracticedAt())).toList();
     }
 

@@ -4,35 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>批改简答 · 出卷与阅卷 · SPM 在线学习</title>
-  <link rel="stylesheet" href="styles.css?v=20261220b">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
 </head>
 <body>
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="index.html">
-      <span class="brand-mark" aria-hidden="true">SPM</span>
-      <span class="brand-text"><strong>出卷与阅卷</strong><small>SPM 在线学习 · 教师工作台</small></span>
-    </a>
+<header id="site-header"></header>
+<div class="quiz-tabs">
     <nav id="page-nav" class="main-nav" aria-label="教师功能导航" hidden>
       <a href="index.html">题库管理</a>
       <a href="compose.html">组卷与发布</a>
       <a href="grading.html" class="active">批改简答</a>
     </nav>
-    <div class="topbar-right">
-      <div id="who" class="user-chip" hidden></div>
-      <a class="ghost-link" href="/">返回工作台</a>
-    </div>
-  </div>
-</header>
+</div>
 
 <main class="wrap">
-  <div id="message" class="notice" hidden></div>
+  <div id="message" role="status" class="notice" hidden></div>
 
   <section id="app" hidden>
     <div class="page-head">
       <div>
         <h1>批改简答</h1>
-        <p class="page-sub">查看学生作答：客观题已自动判分，简答题由教师评分并填写评语。</p>
+        <p class="page-sub">单选和判断题已自动判分。选中答卷后，为简答题评分并填写评语。</p>
       </div>
     </div>
 
@@ -43,8 +36,16 @@
       <label class="inline-field">测验
         <select id="grading-quiz-id"></select>
       </label>
+      <label class="inline-field">状态
+        <select id="grading-filter">
+          <option value="all">全部答卷</option>
+          <option value="pending">待批改</option>
+          <option value="graded">已批改</option>
+        </select>
+      </label>
       <button type="button" id="grading-load" class="btn-secondary">刷新答卷</button>
-      <div id="grading-stats" class="stats"></div>
+      <a class="btn-ghost" id="grade-report" hidden>成绩与学情</a>
+      <div id="grading-stats" aria-live="polite" class="stats"></div>
     </div>
 
     <div class="grading-layout">
@@ -68,6 +69,6 @@
   </section>
 </main>
 
-<script type="module" src="grading.js?v=20261223a"></script>
+<script type="module" src="grading.js"></script>
 </body>
 </html>

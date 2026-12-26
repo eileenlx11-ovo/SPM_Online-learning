@@ -14,7 +14,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
+import cn.spm.learning.files.StoredFiles;
+import cn.spm.learning.files.StoredFileInfo;
 
 import static cn.spm.learning.accounts.AccountDtos.*;
 
@@ -30,17 +31,17 @@ class AccountService {
     private final PasswordHasher hasher;
     private final SessionAuth auth;
     private final CurrentUser currentUser;
-    private final AvatarStorage avatars;
+    private final StoredFiles files;
     private final SecureRandom random = new SecureRandom();
 
     AccountService(AccountRepository repository, PasswordHasher hasher, SessionAuth auth,
-                   CurrentUser currentUser, AvatarStorage avatars, AuditLog audit) {
+                   CurrentUser currentUser, StoredFiles files, AuditLog audit) {
         this.audit = audit;
         this.repository = repository;
         this.hasher = hasher;
         this.auth = auth;
         this.currentUser = currentUser;
-        this.avatars = avatars;
+        this.files = files;
     }
 
     AccountView me() {
@@ -115,8 +116,9 @@ class AccountService {
         return repository.findById(userId).orElseThrow();
     }
 
-    AccountView updateAvatar(long userId, MultipartFile file) throws IOException {
-        activeAccount(userId);
+    @Transactional
+    StoredFileInfo updateAvatar(long userId, MultipartFile file) throws IOException {
+        var account = activeAccount(userId);
         if (file == null || file.isEmpty()) {
             throw AccountException.invalid("请选择图片文件");
         }
@@ -126,11 +128,10 @@ class AccountService {
             throw AccountException.invalid("请选择 5 MB 以内的 JPG、PNG、GIF 或 BMP 图片");
         }
         String originalName = file.getOriginalFilename() == null ? "avatar" : file.getOriginalFilename();
-        String storageKey = "accounts/avatars/" + UUID.randomUUID();
-        avatars.save(storageKey, bytes);
-        long fileId = repository.insertAvatarFile(userId, originalName, contentType, bytes.length, storageKey);
-        repository.updateAvatar(userId, fileId);
-        return repository.findById(userId).orElseThrow();
+        var stored = files.store(userId, originalName, contentType, bytes, StoredFiles.Purpose.AVATAR, 0);
+        repository.updateAvatar(userId, stored.fileId());
+        if (account.avatarFileId() != null) files.release(account.avatarFileId());
+        return stored;
     }
 
     AvatarBlob avatar(long userId) {
@@ -138,9 +139,9 @@ class AccountService {
         if (account.avatarFileId() == null) {
             throw new AccountException(404, "NOT_FOUND", "尚未设置头像");
         }
-        AccountRepository.AvatarBlob meta = repository.findAvatar(account.avatarFileId())
+        var meta = files.find(account.avatarFileId())
                 .orElseThrow(() -> new AccountException(404, "NOT_FOUND", "头像文件不存在"));
-        return new AvatarBlob(avatars.load(meta.storageKey()), meta.contentType());
+        return new AvatarBlob(files.load(meta), meta.contentType());
     }
 
     List<AccountView> accounts() {

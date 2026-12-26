@@ -5,32 +5,25 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>学生作业 · SPM 在线学习</title>
   <link rel="stylesheet" href="/assignments/assignments.css">
+  <link rel="stylesheet" href="/site/navigation.css">
   <script type="module" src="/assignments/student.js"></script>
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
 </head>
 <body>
-  <header class="topbar">
-    <div class="wrap bar">
-      <a class="brand" href="/assignments/student.html"><span class="logo">SPM</span>作业与批改 · 学生</a>
-      <nav class="nav" aria-label="页面导航">
-        <a href="/assignments/student.html" aria-current="page">学生作业</a>
-        <a href="/assignments/teacher.html">教师管理</a>
-        <a href="/">本地联调</a>
-      </nav>
-    </div>
-  </header>
+  <header id="site-header"></header>
 
   <main class="wrap">
     <section class="hero">
       <div>
         <h1>我的作业</h1>
-        <p class="muted">查看本课程已发布作业的要求、附件与截止时间；在截止前提交或更新作业文件，并查看教师的评分与评语。</p>
+        <p class="muted">截止前可以重新提交。批改后，在提交记录中查看分数和评语。</p>
       </div>
       <div class="identity" id="authArea" aria-live="polite"></div>
     </section>
 
     <div class="toolbar card">
-      <label for="courseId">课程编号
-        <input id="courseId" type="number" value="1001" min="1" step="1">
+      <label for="courseId">当前课程
+        <select id="courseId" disabled></select>
       </label>
       <button id="refresh" class="btn" type="button">刷新</button>
       <span id="globalMessage" class="message" role="status" aria-live="polite"></span>
@@ -46,7 +39,6 @@
       <div id="records"></div>
     </section>
 
-    <footer class="foot">E · 作业与批改（WBS 1.2.2.1 查看作业、1.2.2.2 文件提交、1.2.2.3 提交记录、1.2.2.4 查看教师评语）</footer>
   </main>
 </body>
 </html>

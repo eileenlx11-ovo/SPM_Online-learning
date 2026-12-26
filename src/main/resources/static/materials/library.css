@@ -1,0 +1,86 @@
+body { background: var(--paper); }
+main.shell { padding-top: 22px; }
+.library-head, .chapter-heading, .file-heading, .contents-head, .tools, #course-field, #pdf-tools {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.library-head, .chapter-heading, .file-heading, .contents-head, #pdf-tools { justify-content: space-between; }
+.library-head { margin-bottom: 20px; }
+.library-head h1 { margin: 0; font-size: clamp(25px, 4vw, 32px); }
+#course-field { font-size: 14px; color: var(--muted); flex-wrap: nowrap; white-space: nowrap; max-width: 100%; }
+#course { min-width: 0; max-width: 420px; font-weight: 600; }
+#library { display: grid; grid-template-columns: minmax(248px, 26%) minmax(0, 1fr); gap: 22px; align-items: start; }
+.contents, .reading { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-strong); }
+.contents { position: sticky; top: 92px; }
+.contents-head, .chapter-heading { padding: 18px 20px; }
+.contents-head h2, .chapter-heading h2, h3 { margin: 0; font-size: 18px; line-height: 1.5; }
+h2, h3, #file-meta, #destination, #chapters { overflow-wrap: anywhere; }
+#completion, #file-meta, #fields small, #time { color: var(--muted); font-size: 13px; }
+.search { display: block; margin: 0 16px 15px; position: relative; }
+.search input { padding: 9px 10px 9px 36px; font-size: 14px; background: var(--surface); }
+.search svg { position: absolute; top: calc(50% - 9px); left: 11px; color: var(--muted); }
+#chapters { max-height: calc(100dvh - 254px); overflow: auto; padding-bottom: 8px; }
+#chapters button { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; border-radius: 0;
+  background: transparent; transform: none; text-align: left; gap: 10px; white-space: normal; padding: 12px 18px; }
+#chapters button:focus-visible { outline-offset: -3px; }
+#chapters button:hover, #chapters button[aria-current] { background: var(--teal-soft); color: var(--teal-dark); }
+#chapters button[aria-current] { box-shadow: inset 4px 0 var(--teal); font-weight: 700; }
+#chapters .chapter { border-top: 1px solid var(--line); font-size: 15px; line-height: 1.5; font-weight: 650; color: var(--ink); }
+#chapters .chapter small { font-weight: 500; color: var(--muted); white-space: nowrap; }
+#chapters .chapter .done { color: var(--teal-dark); }
+#chapters .lesson { font-size: 14px; font-weight: 400; color: var(--muted); padding: 11px 22px; justify-content: start; }
+.format { color: var(--teal-dark); font-size: 10px; font-weight: 750; flex: none; border: 1px solid currentColor;
+  border-radius: 3px; padding: 1px 4px; line-height: 1.4; }
+#chapters p { margin: 10px 18px; color: var(--muted); font-size: 14px; }
+.chapter-heading { border-bottom: 1px solid var(--line); background: var(--surface); }
+.chapter-heading h2 { font-size: 19px; }
+#complete, #upload { padding: 7px 13px; font-size: 14px; }
+#complete[aria-pressed="true"] { color: var(--teal-dark); background: var(--teal-soft); border-color: transparent; }
+#time { font-variant-numeric: tabular-nums; }
+.file-heading { padding: 17px 20px; }
+.file-heading>div:first-child { min-width: 0; }
+#file-meta { margin: 3px 0 0; }
+.tools { gap: 8px; }
+#pdf-tools { gap: 8px; padding: 7px 15px; background: #23423f; color: white; font-size: 14px; font-variant-numeric: tabular-nums; }
+#pdf-tools button { background: transparent; border: 1px solid #ffffff4d; color: white; font-size: 23px; border-radius: 6px;
+  min-width: 34px; height: 34px; padding: 0 7px; line-height: 1; }
+#pdf-tools button:focus-visible, #pdf-tools input:focus-visible { outline: 2px solid var(--amber); }
+#pdf-tools button:hover:not(:disabled) { background: #ffffff28; }
+#pdf-tools #zoom { font-size: 13px; width: 60px; }
+#page { color: white; background: #ffffff18; border-color: #ffffff55; width: 48px; height: 34px; padding: 4px;
+  text-align: center; appearance: textfield; -moz-appearance: textfield; border-radius: 6px; }
+#page::-webkit-inner-spin-button, #page::-webkit-outer-spin-button { -webkit-appearance: none; }
+#viewer { overflow: auto; background: #dce6e3; padding: 14px; max-height: max(490px, 75dvh); min-height: 220px; }
+#viewer canvas { display: block; margin: 0 auto; box-shadow: 0 3px 14px #17322f22; }
+#viewer pre { background: var(--surface-strong); margin: 0; padding: 20px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#viewer p { text-align: center; padding: 42px 10px; }
+#viewer:focus-visible { outline: 3px solid var(--teal); outline-offset: -3px; }
+#fields { display: grid; gap: 15px; }
+#fields input { margin-top: 6px; }
+#editor { width: min(520px,94vw); }
+#editor-notice, #progress-status { color: var(--danger); font-size: 14px; }
+#progress-status { padding: 10px 18px; }
+#editor form { overflow-wrap: anywhere; }
+#message a { font-weight: 600; }
+@media (max-width: 850px) {
+  #library { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .contents { position: static; }
+  #chapters { max-height: 220px; }
+  .contents-head, .chapter-heading, .file-heading { padding: 13px 15px; }
+  .search { margin: 0 13px 12px; }
+  #course-field { flex: 1 1 240px; justify-content: flex-end; }
+  #viewer { padding: 7px; min-height: 0; }
+  #pdf-tools { padding: 7px 8px; }
+}
+@media (max-width: 480px) {
+  #pdf-tools .tools { gap: 4px; }
+  #pdf-tools { font-size: 13px; }
+  .file-heading>div:first-child { width: 100%; }
+  #course { max-width: 100%; }
+}
+@media (max-width: 365px) {
+  #pdf-tools { justify-content: center; }
+}
+@media (prefers-color-scheme: dark) {
+  #viewer { background: #122522; }
+  #pdf-tools { background: #2a4944; }
+}

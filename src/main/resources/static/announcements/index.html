@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
   <title>课程首页 · SPM 在线学习</title>
   <link rel="stylesheet" href="/announcements/style.css">
+  <link rel="stylesheet" href="/site/navigation.css">
   <script type="module" src="/announcements/home.js"></script>
 </head>
 <body>
@@ -17,7 +18,6 @@
     <div id="page-error" class="notice error" hidden></div>
     <section class="home-hero" aria-labelledby="course-title">
       <div class="hero-copy">
-        <p class="eyebrow">SPM · 课程首页</p>
         <h1 id="course-title">正在读取课程…</h1>
         <p id="course-description" class="hero-description"></p>
         <div class="hero-meta">
@@ -26,40 +26,32 @@
         </div>
       </div>
       <aside class="hero-side" aria-label="切换课程">
-        <div>
-          <p class="eyebrow">COURSE SWITCH</p>
-          <h2>切换课程</h2>
-          <p>课程介绍、教学团队与公告均读取课程模块的统一数据。</p>
-        </div>
         <div class="course-picker">
-          <label for="course-select">当前查看课程</label>
+          <label for="course-select">切换课程</label>
           <select id="course-select" aria-label="选择课程"></select>
         </div>
+        <div id="course-action"></div>
       </aside>
     </section>
 
     <div class="home-grid">
-      <section id="team-section" class="panel" aria-labelledby="team-heading">
-        <div class="panel-header">
-          <div>
-            <p class="eyebrow">TEACHING TEAM</p>
-            <h2 id="team-heading">教学团队</h2>
-            <p>团队成员与分工来自当前课程的课程资料。</p>
-          </div>
-        </div>
-        <div id="team-list" class="team-grid" aria-live="polite"></div>
-      </section>
-
       <section id="announcements" class="panel" aria-labelledby="announcements-heading">
         <div class="panel-header">
           <div>
-            <p class="eyebrow">COURSE NOTICE</p>
             <h2 id="announcements-heading">课程公告</h2>
-            <p>只展示本课程已发布且未下线的公告，按发布时间倒序排列。</p>
           </div>
           <span id="announcement-count" class="count-pill">0 条</span>
         </div>
         <div id="announcement-list" class="announcement-list" aria-live="polite"></div>
+      </section>
+
+      <section id="team-section" class="panel" aria-labelledby="team-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="team-heading">教学团队</h2>
+          </div>
+        </div>
+        <div id="team-list" class="team-grid" aria-live="polite"></div>
       </section>
     </div>
   </main>

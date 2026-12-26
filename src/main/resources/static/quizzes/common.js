@@ -1,3 +1,5 @@
+import { renderNav, setCourse, courseLink } from "/site/navigation.js";
+let account;
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -8,27 +10,15 @@ export function courseTitle(courseId) {
   return found ? found.title : `课程 #${courseId}`;
 }
 
-/** 课程列表来自 A 的课程接口；教师端只保留当前教师参与的课程。 */
-export async function loadTeacherCourses(me) {
-  const rows = await api('/courses');
-  if (!Array.isArray(rows)) {
-    courseCache = [];
-    return courseCache;
-  }
-  const checked = await Promise.all(rows.map(async course => {
-    try {
-      const detail = await api(`/courses/${course.id}`);
-      const teaches = Array.isArray(detail.team)
-        && detail.team.some(member => Number(member.userId) === Number(me.id));
-      return teaches ? { id: Number(course.id), title: course.title } : null;
-    } catch {
-      // 单个课程读取失败时跳过，不影响其他课程显示
-      return null;
-    }
-  }));
-  // 按课程编号升序排列，默认选中第一门（与基准课程 1001 的顺序一致）
-  courseCache = checked.filter(Boolean).sort((left, right) => left.id - right.id);
+export async function loadTeacherCourses() {
+  courseCache = (await api('/me/courses')).sort((left,right) => left.id - right.id);
   return courseCache;
+}
+
+export function selectCourse(courseId) {
+  setCourse(courseId);
+  renderNav('quizzes',account,courseId);
+  for (const link of $$('#page-nav a')) link.href = courseLink(link.pathname,courseId);
 }
 
 export function esc(value) {
@@ -191,16 +181,14 @@ export function chapterTitle(chapters, chapterId) {
 // 从同一个会话响应取得身份和写入令牌，避免换号时将两次请求的结果混用。
 export async function requireTeacher() {
   const session = await api('/auth/session');
+  account = session?.account;
+  renderNav('quizzes',account);
   if (!session) throw new Error('请先登录教师账号。');
   const me = session.account;
   csrfToken = session.csrfToken;
   if (me.role !== 'TEACHER') {
     throw new Error('当前身份不是教师，本页面仅课程教师可用。');
   }
-  const who = $('#who');
-  who.innerHTML = `<span class="avatar">${esc((me.displayName || '师').slice(0, 1))}</span>
-    <span class="user-meta"><strong>${esc(me.displayName)}</strong><small>${esc(roleLabel(me.role))} · 编号 ${me.id}</small></span>`;
-  who.hidden = false;
   $('#page-nav').hidden = false;
   $('#app').hidden = false;
   return me;

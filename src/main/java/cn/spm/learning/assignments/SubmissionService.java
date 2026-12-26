@@ -1,5 +1,11 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.common.ApiException;
+import cn.spm.learning.files.FileDownload;
+import cn.spm.learning.files.StoredFileInfo;
+import cn.spm.learning.files.StoredFileMeta;
+import cn.spm.learning.files.StoredFiles;
+import cn.spm.learning.files.UploadRules;
 import cn.spm.learning.platform.AuditLog;
 import cn.spm.learning.platform.SubmissionGuard;
 import org.springframework.dao.DuplicateKeyException;
@@ -30,11 +36,11 @@ class SubmissionService implements AssignmentGradeReader {
 
     private final AssignmentRepository repo;
     private final AssignmentAccess access;
-    private final StoredFileGateway files;
+    private final StoredFiles files;
     private final SubmissionGuard submissionGuard;
     private final AuditLog audit;
 
-    SubmissionService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files,
+    SubmissionService(AssignmentRepository repo, AssignmentAccess access, StoredFiles files,
                       SubmissionGuard submissionGuard, AuditLog audit) {
         this.repo = repo;
         this.access = access;
@@ -69,7 +75,6 @@ class SubmissionService implements AssignmentGradeReader {
         submissionGuard.assignment(assignmentId);
 
         StoredFileMeta newFile;
-        boolean createdNewFile = false;
         if (content != null) {
             String name = UploadRules.safeOriginalName(originalName);
             if (content.length == 0) {
@@ -79,19 +84,18 @@ class SubmissionService implements AssignmentGradeReader {
                 throw ApiException.invalid("文件不能超过 30 MB");
             }
             StoredFileInfo info = files.store(actor.id(), name, UploadRules.contentType(contentType), content,
-                    StoredFileGateway.Purpose.SUBMISSION, assignment.courseId());
+                    StoredFiles.Purpose.SUBMISSION, assignment.courseId());
             newFile = requireFile(info.fileId());
-            createdNewFile = true;
         } else {
             if (fileId == null || fileId <= 0) {
                 throw ApiException.invalid("请上传要提交的文件");
             }
-            newFile = repo.findFile(fileId)
+            newFile = files.find(fileId)
                     .orElseThrow(() -> ApiException.invalid("提交的文件不存在，请重新上传"));
             if (newFile.uploadedBy() != actor.id()) {
                 throw ApiException.invalid("只能提交本人上传的文件");
             }
-            if (!files.belongsTo(newFile, StoredFileGateway.Purpose.SUBMISSION, assignment.courseId())) {
+            if (!files.belongsTo(newFile, StoredFiles.Purpose.SUBMISSION, assignment.courseId())) {
                 throw ApiException.invalid("请为当前课程重新上传提交文件");
             }
             if (newFile.sizeBytes() <= 0) {
@@ -99,15 +103,14 @@ class SubmissionService implements AssignmentGradeReader {
             }
         }
 
-        try {
-            return saveSubmission(assignment, actor, newFile, now);
-        } catch (RuntimeException ex) {
-            // 本次事务会回滚，刚写入的新文件内容也一并清理，避免留下无主文件
-            if (createdNewFile) {
-                files.deleteContent(newFile.storageKey());
-            }
-            throw ex;
-        }
+        return saveSubmission(assignment, actor, newFile, now);
+    }
+
+    @Transactional
+    StoredFileInfo upload(long courseId, org.springframework.web.multipart.MultipartFile file, AssignmentAccess.Actor actor) {
+        var course = access.requireStudentInCourse(courseId, actor);
+        if ("ARCHIVED".equals(course.status())) throw ApiException.conflict("课程已归档，不能上传提交文件");
+        return files.store(actor.id(), file, StoredFiles.Purpose.SUBMISSION, courseId);
     }
 
     private SubmissionView saveSubmission(AssignmentRepository.AssignmentRow assignment, AssignmentAccess.Actor actor,
@@ -123,18 +126,10 @@ class SubmissionService implements AssignmentGradeReader {
             }
         } else {
             long oldFileId = existing.fileId();
-            String oldStorageKey = oldFileId == newFile.id()
-                    ? null
-                    : repo.findFile(oldFileId).map(StoredFileMeta::storageKey).orElse(null);
             // 截止前重新提交：替换为新文件并清空旧评分，截止时间已在上面校验
             repo.updateSubmissionFile(existing.id(), newFile.id(), now, assignment.maxScore());
             submissionId = existing.id();
-            if (oldStorageKey != null) {
-                int removed = repo.deleteFileIfUnused(oldFileId);
-                if (removed > 0) {
-                    AfterCommit.run(() -> files.deleteContent(oldStorageKey));
-                }
-            }
+            if (oldFileId != newFile.id()) files.release(oldFileId);
         }
         return toView(repo.findSubmission(submissionId)
                 .orElseThrow(() -> new IllegalStateException("提交记录保存失败")));
@@ -178,7 +173,7 @@ class SubmissionService implements AssignmentGradeReader {
         Set<Long> submitted = new HashSet<>();
         for (AssignmentRepository.SubmissionRow row : repo.listSubmissionsByAssignment(assignmentId)) {
             submitted.add(row.studentId());
-            StoredFileMeta meta = repo.findFile(row.fileId()).orElse(null);
+            StoredFileMeta meta = files.find(row.fileId()).orElse(null);
             rows.add(new TeacherSubmissionRow(row.id(), row.assignmentId(), row.studentId(), row.studentLoginName(),
                     row.studentName(), true, row.submittedAt(), row.fileId(),
                     meta == null ? null : meta.originalName(),
@@ -212,7 +207,7 @@ class SubmissionService implements AssignmentGradeReader {
              ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
             Set<String> usedNames = new HashSet<>();
             for (AssignmentRepository.SubmissionRow row : rows) {
-                StoredFileMeta meta = repo.findFile(row.fileId())
+                StoredFileMeta meta = files.find(row.fileId())
                         .orElseThrow(() -> ApiException.notFound("提交文件不存在：提交编号 " + row.id()));
                 byte[] content = files.load(meta);
                 zip.putNextEntry(new ZipEntry(uniqueEntryName(row, meta.originalName(), usedNames)));
@@ -301,7 +296,7 @@ class SubmissionService implements AssignmentGradeReader {
     }
 
     private StoredFileMeta requireFile(long fileId) {
-        return repo.findFile(fileId).orElseThrow(() -> ApiException.notFound("文件不存在"));
+        return files.find(fileId).orElseThrow(() -> ApiException.notFound("文件不存在"));
     }
 
     private void requireCanRead(AssignmentRepository.SubmissionRow row, AssignmentAccess.Actor actor) {
@@ -321,7 +316,7 @@ class SubmissionService implements AssignmentGradeReader {
     }
 
     private SubmissionView toView(AssignmentRepository.SubmissionRow row) {
-        StoredFileMeta meta = repo.findFile(row.fileId()).orElse(null);
+        StoredFileMeta meta = files.find(row.fileId()).orElse(null);
         return new SubmissionView(row.id(), row.assignmentId(), row.courseId(), row.assignmentTitle(),
                 row.studentId(), row.studentName(), row.studentLoginName(),
                 row.fileId(),

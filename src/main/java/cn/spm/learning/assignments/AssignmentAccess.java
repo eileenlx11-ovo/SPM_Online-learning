@@ -1,5 +1,6 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.common.ApiException;
 import cn.spm.learning.accounts.CurrentUser;
 import org.springframework.stereotype.Component;
 

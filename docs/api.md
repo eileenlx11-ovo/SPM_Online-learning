@@ -1,6 +1,6 @@
 # 接口约定 v1
 
-统一前缀 `/api/v1`，正文为 UTF-8 JSON。路径中的花括号替换为数字编号。本机读取接口、已接入的业务接口和待实现接口分节列出。
+统一前缀 `/api/v1`，正文为 UTF-8 JSON。路径中的花括号替换为数字编号。除公开课程、公告、帮助、注册和登录等入口外，按登录身份校验课程成员与资源归属。
 
 ## 本机可读取的接口
 
@@ -63,19 +63,23 @@
 
 教师通过 `POST /courses/{courseId}/announcements` 提交 `title`、`content` 发布公告，通过 `PATCH` 或 `DELETE /announcements/{id}` 维护原公告。管理员可修正或下线公告。公开详情、实时订阅、管理权限及帮助接口见 [首页、公告与帮助模块说明](announcements.md)。
 
-## 待实现的跨模块接口
+## 跨模块接口
 
-以下规定调用方需要依赖的路径、参数和结果。各模块内部管理页面按同一规则补充，修改共用字段时同步调用方。
+表内均省略统一前缀。
 
 | 负责人 | 请求 | 输入和结果 |
 | --- | --- | --- |
-| D | POST /files，GET /files/{fileId} | 上传附 purpose，取值 AVATAR、MATERIAL、ASSIGNMENT、SUBMISSION。下载返回文件流 |
-| D | PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage。保存累计值，重复请求不叠加 |
+| D | POST /files，GET /files/{fileId} | 上传附 purpose，取值 AVATAR、MATERIAL（带 chapterId）、ASSIGNMENT 或 SUBMISSION（带 courseId）。下载返回文件流 |
+| D | GET /me/courses，GET /courses/{courseId}/materials | 本人的在读或任教课程、按章列出的课件及本人进度。按名称检索也可用 `GET /chapters/{chapterId}/materials?q=关键词` |
+| D | POST /chapters/{chapterId}/materials | 教师提交 file 和可选 title，返回课件编号和文件信息 |
+| D | PUT 或 DELETE /materials/{id}?fileId={fileId} | 替换、改名或移除。文件版本已变返回 409 |
+| D | GET 或 PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage、fileId、revision。保存累计值，重复请求不叠加，修改时传读取到的版本号 |
 | E | POST /courses/{courseId}/assignments | title、description、dueAt（MySQL TIMESTAMP 范围）、maxScore、attachmentFileId。只接受本人为本课程上传的作业附件，返回作业 id |
 | E | PUT /assignments/{assignmentId}/submission | fileId，返回 id、submittedAt。截止后拒绝覆盖 |
 | E | PUT /submissions/{submissionId}/grade | fileId（必填，取自教师打开的提交记录）、score、feedback。文件已替换时返回 409。日志类型为 ASSIGNMENT_GRADE，H 按提交编号读取 |
 | F | POST /courses/{courseId}/quizzes | title、requirements、maxAttempts、questions。题目按顺序传 questionId、points |
-| F | POST /quizzes/{quizId}/publish | 校验题目，固定试卷快照，返回 id、status、publishedAt |
+| F | PUT /quizzes/{quizId} | 教师修改未发布的草稿，正文与新建相同，携带 `X-Draft-Revision`。过期返回 409 |
+| F | POST /quizzes/{quizId}/publish | 携带预览时的 `X-Draft-Revision`，校验题目，固定试卷快照，返回 id、status、publishedAt |
 | F | GET /quizzes/{quizId}/questions | 返回 questionId、type、content、options、points。学生响应不得含 correctAnswer |
 | G | POST /quizzes/{quizId}/attempts | 有草稿时返回原草稿，否则按次数限制创建，返回 id、quizId、attemptNo、status |
 | G | PUT /me/attempts/{attemptId}/answers | answers 数组，按 questionId 覆盖当前草稿，返回答卷编号和状态 |
@@ -83,7 +87,9 @@
 | F | PUT /attempts/{attemptId}/questions/{questionId}/grade | 教师提交 score、feedback。调用 G 的保存逻辑，返回 attemptId、status |
 | H | POST /quizzes/{quizId}/grades/publish | 有待批题返回 409。成功后返回 quizId、publishedAt |
 | H | GET /me/grades，GET /quizzes/{quizId}/grades.csv | 学生仅见自己已发布的记录，教师按测验导出明细 |
-| G | GET /me/wrong-questions | 返回已发布测验中的客观错题，重练不修改原答卷 |
+| H | GET /grades/context，GET /courses/{courseId}/learning | 本人可选课程和测验、教师查阅的本课程作业和章节统计 |
+| H | GET /me/grades/{attemptId}/mistakes | 已发布且已批完的本人答卷中答错的客观题，含所选答案和正确答案 |
+| G | GET /me/wrong-questions | 可传 courseId，仅返回本人已发布测验中的客观错题，重练不修改原答卷 |
 
 ### 交接示例
 

@@ -23,6 +23,11 @@ class CourseController {
         return ApiResponse.ok(service.activeCourses());
     }
 
+    @GetMapping("/me/courses")
+    ApiResponse<List<Summary>> mine() {
+        return ApiResponse.ok(service.mine());
+    }
+
     @GetMapping("/courses/{courseId}")
     ApiResponse<Detail> get(@PathVariable long courseId) {
         return ApiResponse.ok(service.detail(courseId));

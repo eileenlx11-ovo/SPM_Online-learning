@@ -1,3 +1,4 @@
+import { renderNav, courseLink, courseFromUrl, setCourse } from "/site/navigation.js";
 const $ = id => document.getElementById(id);
 const node = (tag, text) => {
   const element = document.createElement(tag);
@@ -45,9 +46,7 @@ function run(fn) {
 
 function setSession(value) {
   session = value;
-  $("auth").textContent = value ? "退出" : "登录";
-  $("account").textContent = value?.account.displayName || "";
-  $("account").hidden = !value;
+  renderNav("platform",session?.account);
   $("archives").hidden = $("logs").hidden = !isAdmin();
   $("manage").hidden = true;
   $("events").replaceChildren();
@@ -79,18 +78,22 @@ function dialog(title, template, submit, save = "保存") {
 $("form").addEventListener("submit", event => event.preventDefault());
 $("cancel").onclick = () => $("modal").close();
 $("modal").onclose = () => $("fields").replaceChildren();
-$("auth").onclick = run(async () => {
-  if (session) {
-    await api("/auth/logout", "POST");
-    setSession(null);
-    await show("courses");
-    return;
-  }
-  dialog("登录", "login-fields", async values => {
-    setSession(await api("/auth/login", "POST", values));
-    return () => show("courses", course?.id);
-  }, "登录");
-});
+if (typeof BroadcastChannel === "function") new BroadcastChannel("spm-session").onmessage = resetIdentity;
+function resetIdentity() {
+  version++;
+  $("modal").close();
+  $("events").replaceChildren();
+  document.body.hidden = true;
+  location.reload();
+}
+async function checkSession() {
+  try {
+    const next = await api("/auth/session");
+    if (next?.csrfToken !== session?.csrfToken) resetIdentity();
+  } catch { notify("无法核对登录状态，请刷新页面。",true); }
+}
+window.addEventListener("focus",checkSession);
+window.addEventListener("pageshow",event => {if (event.persisted) checkSession();});
 
 async function show(next, preferred) {
   const current = ++version;
@@ -137,6 +140,12 @@ async function select(id) {
     await Promise.all([api("/courses/" + id),api("/courses/" + id + "/chapters")]);
   if (version !== current) return;
   course = data;
+  $("enter-course").hidden = archived;
+  if (!archived) {
+    setCourse(id);
+    renderNav("platform",session?.account,id);
+    $("enter-course").href = courseLink("/announcements/index.html",id);
+  }
   $("code").textContent = (archived ? "已归档 · 课程 " : "课程 ") + course.id;
   $("course-title").textContent = course.title;
   $("description").textContent = course.description;
@@ -261,4 +270,4 @@ async function loadLogs(number) {
   $("next").disabled = page * data.size >= data.total;
 }
 
-run(async () => { setSession(await api("/auth/session")); await show("courses"); })();
+run(async () => { setSession(await api("/auth/session")); await show("courses",courseFromUrl()); })();

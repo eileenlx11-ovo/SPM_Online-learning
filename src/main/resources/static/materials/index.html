@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课程课件 · SPM 在线学习</title>
+  <link rel="icon" href="/announcements/favicon.svg">
+  <link rel="stylesheet" href="/announcements/style.css">
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="stylesheet" href="./library.css">
+  <script type="module" src="./library.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到课件</a>
+  <header id="site-header"></header>
+  <main class="shell" id="main">
+    <div class="library-head">
+      <h1 id="heading">课程课件</h1>
+      <label id="course-field" hidden>当前课程<select id="course"></select></label>
+    </div>
+    <div id="message" class="notice" role="status">正在读取课件…</div>
+    <section id="library" hidden aria-labelledby="heading">
+      <aside class="contents">
+        <div class="contents-head">
+          <h2>章节目录</h2>
+          <span id="completion"></span>
+        </div>
+        <label class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="search" type="search" aria-label="搜索本课程课件" placeholder="搜索课件标题或文件名">
+        </label>
+        <nav id="chapters" aria-label="章节和课件"></nav>
+      </aside>
+      <div class="reading">
+        <div class="chapter-heading">
+          <h2 id="chapter"></h2>
+          <div class="tools">
+            <span id="time" hidden></span>
+            <button id="complete" hidden></button>
+            <button id="upload" class="primary" hidden>上传课件</button>
+          </div>
+        </div>
+        <div id="progress-status" role="status" hidden></div>
+        <p id="empty" class="empty-state" hidden></p>
+        <section id="document" hidden aria-labelledby="file-title">
+          <div class="file-heading">
+            <div><h3 id="file-title"></h3><p id="file-meta"></p></div>
+            <div class="tools">
+              <button id="download" class="button-small">下载原件</button>
+              <button id="edit" class="button-small" hidden>编辑课件</button>
+              <button id="delete" class="button-small danger" hidden>删除</button>
+            </div>
+          </div>
+          <div id="pdf-tools" hidden>
+            <div class="tools">
+              <button id="prev" aria-label="上一页">‹</button>
+              <label><input id="page" aria-label="当前页码" inputmode="numeric" type="number" min="1"></label>
+              <span id="page-count"></span>
+              <button id="next" aria-label="下一页">›</button>
+            </div>
+            <div class="tools">
+              <button id="smaller" aria-label="缩小">−</button>
+              <button id="zoom" aria-label="适应宽度" title="适应宽度">100%</button>
+              <button id="larger" aria-label="放大">+</button>
+            </div>
+          </div>
+          <div id="viewer" tabindex="0" aria-label="课件内容"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form" class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="editor-title"></h2>
+        <button type="button" class="dialog-close" id="close" aria-label="关闭">×</button>
+      </div>
+      <p id="destination" class="dialog-meta"></p>
+      <div id="fields">
+        <label>课件标题<input id="title" maxlength="160" placeholder="留空使用文件名"></label>
+        <label><span id="choose-label"></span>
+          <input type="file" id="file" accept=".pdf,.docx,.doc,.pptx,.ppt,.md,.markdown">
+        </label>
+        <small>支持 PDF、Word、PowerPoint 和 Markdown，单个文件不超过 30 MB。</small>
+      </div>
+      <p id="editor-notice" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="cancel">取消</button>
+        <button type="submit" id="save" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

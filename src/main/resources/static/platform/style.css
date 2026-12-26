@@ -15,11 +15,9 @@ body,h1,h2,h3,p,ul,ol { margin:0 }
 h1,h2,h3,p,li,td,a,button { overflow-wrap:anywhere }
 .wrap { width:min(1120px,92%); margin:auto }
 header { background:var(--surface); border-bottom:1px solid var(--line) }
-.bar,.brand,nav,.session,.row,.heading { display:flex; align-items:center; gap:12px }
-.bar { min-height:76px; gap:clamp(20px,6vw,96px) }
-.brand { gap:9px; font-weight:600; color:var(--ink); text-decoration:none; white-space:nowrap }
-.brand b { font-size:22px }
-.session { margin-left:auto; font-size:14px }
+.row,.heading,.course-tabs nav { display:flex; align-items:center; gap:12px }
+.course-tabs { margin-top:16px }
+#enter-course { display:inline-block; margin-top:12px; font-weight:600 }
 a { color:var(--accent); text-underline-offset:4px }
 nav { align-self:stretch; gap:28px }
 button,input,select,textarea { color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:7px; font:inherit; font-size:15px; padding:9px 14px }
@@ -84,11 +82,6 @@ th { background:var(--paper); font-weight:600 }
 .pages span { margin-right:auto }
 .ok { color:var(--accent) }
 @media(max-width:760px) {
-  .bar { flex-wrap:wrap; gap:12px; padding-top:12px }
-  .session { max-width:50% }
-  .session button { flex-shrink:0 }
-  .brand { gap:5px; font-size:14px }
-  .brand svg { width:29px }
   nav { order:3; width:100%; gap:24px }
   nav button { padding:8px 0 }
   .heading { margin:22px 0 12px }

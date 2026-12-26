@@ -36,7 +36,10 @@ class QuizRepository {
             String requirements,
             String status,
             int maxAttempts,
-            Instant publishedAt) {
+            Instant publishedAt,
+            long revision,
+            BigDecimal totalPoints,
+            int questionCount) {
     }
 
     record QuestionRow(
@@ -51,20 +54,21 @@ class QuizRepository {
             BigDecimal points) {
     }
 
+    private static final String SELECT_QUIZ = """
+            SELECT id, course_id, chapter_id, teacher_id, title, requirements, status,
+                   max_attempts, published_at, revision,
+                   (SELECT COALESCE(SUM(points),0) FROM quiz_questions WHERE quiz_id=q.id) AS total_points,
+                   (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id=q.id) AS question_count
+            FROM quizzes q
+            """;
+
     Optional<Row> findById(long quizId) {
-        return db.sql("""
-                SELECT id, course_id, chapter_id, teacher_id, title, requirements,
-                       status, max_attempts, published_at
-                FROM quizzes WHERE id = ?
-                """).params(quizId).query(this::map).optional();
+        return db.sql(SELECT_QUIZ + " WHERE id=?").param(quizId).query(this::map).optional();
     }
 
     List<Row> findByCourse(long courseId) {
-        return db.sql("""
-                SELECT id, course_id, chapter_id, teacher_id, title, requirements,
-                       status, max_attempts, published_at
-                FROM quizzes WHERE course_id = ? ORDER BY id DESC
-                """).params(courseId).query(this::map).list();
+        return db.sql(SELECT_QUIZ + " WHERE course_id=? ORDER BY id DESC")
+                .param(courseId).query(this::map).list();
     }
 
     long insert(long courseId, Long chapterId, long teacherId, String title,
@@ -110,15 +114,13 @@ class QuizRepository {
                 .update();
     }
 
-    BigDecimal totalPoints(long quizId) {
-        BigDecimal total = db.sql("SELECT COALESCE(SUM(points), 0) FROM quiz_questions WHERE quiz_id = ?")
-                .params(quizId).query(BigDecimal.class).single();
-        return total == null ? BigDecimal.ZERO : total;
-    }
-
-    int questionCount(long quizId) {
-        return db.sql("SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?")
-                .params(quizId).query(Long.class).single().intValue();
+    void replaceDraft(long id, long revision, Long chapterId, String title, String requirements, int maxAttempts) {
+        int updated = db.sql("""
+                UPDATE quizzes SET title=?, requirements=?, chapter_id=?, max_attempts=?, revision=revision+1
+                WHERE id=? AND status='DRAFT' AND revision=?
+                """).params(title,requirements,chapterId,maxAttempts,id,revision).update();
+        if (updated == 0) throw QuizException.conflict("草稿已修改或已发布，请刷新后重新查看");
+        db.sql("DELETE FROM quiz_questions WHERE quiz_id=?").param(id).update();
     }
 
     List<QuestionRow> findQuestions(long quizId) {
@@ -139,11 +141,11 @@ class QuizRepository {
     }
 
     /** 只有草稿可以发布，重复发布返回 0。 */
-    int publish(long quizId, Instant now) {
+    int publish(long quizId, long revision, Instant now) {
         return db.sql("""
                 UPDATE quizzes SET status = 'PUBLISHED', published_at = ?
-                WHERE id = ? AND status = 'DRAFT'
-                """).params(Timestamp.from(now), quizId).update();
+                WHERE id = ? AND status = 'DRAFT' AND revision = ?
+                """).params(Timestamp.from(now), quizId, revision).update();
     }
 
     private Row map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
@@ -159,6 +161,9 @@ class QuizRepository {
                 rs.getString("requirements"),
                 rs.getString("status"),
                 rs.getInt("max_attempts"),
-                published == null ? null : published.toInstant());
+                published == null ? null : published.toInstant(),
+                rs.getLong("revision"),
+                rs.getBigDecimal("total_points"),
+                rs.getInt("question_count"));
     }
 }

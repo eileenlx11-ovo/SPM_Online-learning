@@ -1,11 +1,14 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.files.Responses;
+import cn.spm.learning.files.StoredFileInfo;
 import cn.spm.learning.common.ApiResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,7 +30,13 @@ class SubmissionController {
         this.access = access;
     }
 
-    /** 按已上传文件的 fileId 提交（JSON 方式，供先调 D 的 /files 上传后再提交时使用）。 */
+    @PostMapping(value = "/api/v1/files", params = "purpose=SUBMISSION", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ApiResponse<StoredFileInfo> upload(@RequestParam long courseId, @RequestPart("file") MultipartFile file,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String csrf) {
+        return ApiResponse.ok(submissions.upload(courseId, file, access.requireWriteActor(csrf)));
+    }
+
+    /** 按本人在当前课程上传的 fileId 提交。 */
     record SubmitByFileId(Long fileId) {}
 
     /** 学生提交作业文件（multipart/form-data，字段名 file）。截止前重复提交会覆盖原记录。 */

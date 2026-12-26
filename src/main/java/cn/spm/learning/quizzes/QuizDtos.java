@@ -62,7 +62,8 @@ final class QuizDtos {
             int maxAttempts,
             Instant publishedAt,
             BigDecimal totalPoints,
-            int questionCount) {
+            int questionCount,
+            long revision) {
     }
 
     record QuizQuestionView(

@@ -1,11 +1,15 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.common.ApiException;
+import cn.spm.learning.files.FileDownload;
+import cn.spm.learning.files.StoredFileInfo;
+import cn.spm.learning.files.StoredFileMeta;
+import cn.spm.learning.files.StoredFiles;
 import cn.spm.learning.platform.AuditLog;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,10 +24,10 @@ class AssignmentService {
 
     private final AssignmentRepository repo;
     private final AssignmentAccess access;
-    private final StoredFileGateway files;
+    private final StoredFiles files;
     private final AuditLog audit;
 
-    AssignmentService(AssignmentRepository repo, AssignmentAccess access, StoredFileGateway files, AuditLog audit) {
+    AssignmentService(AssignmentRepository repo, AssignmentAccess access, StoredFiles files, AuditLog audit) {
         this.repo = repo;
         this.access = access;
         this.files = files;
@@ -112,17 +116,8 @@ class AssignmentService {
 
         repo.updateAssignment(assignmentId, title, description, dueAt, maxScore);
         if (request.attachmentFileId() != null && !request.attachmentFileId().equals(row.attachmentFileId())) {
-            StoredFileMeta oldMeta = row.attachmentFileId() == null
-                    ? null : repo.findFile(row.attachmentFileId()).orElse(null);
             repo.updateAttachment(assignmentId, attachmentFileId);
-            // 被替换的旧附件如果已无任何引用，随事务提交后清理文件内容
-            if (oldMeta != null) {
-                int removed = repo.deleteFileIfUnused(oldMeta.id());
-                if (removed > 0) {
-                    String oldStorageKey = oldMeta.storageKey();
-                    AfterCommit.run(() -> files.deleteContent(oldStorageKey));
-                }
-            }
+            if (row.attachmentFileId() != null) files.release(row.attachmentFileId());
         }
         audit.record(actor.id(), AuditLog.Action.UPDATE, AuditLog.Target.ASSIGNMENT, assignmentId, true);
         return toView(requireAssignment(assignmentId), actor, true);
@@ -144,29 +139,13 @@ class AssignmentService {
     }
 
     /** 教师上传作业附件，返回 fileId 供发布作业时引用。文件不超过 30 MB。 */
+    @Transactional
     StoredFileInfo uploadAttachment(long courseId, MultipartFile file, AssignmentAccess.Actor actor) {
         AssignmentRepository.CourseRow course = access.requireTeacherOfCourse(courseId, actor);
         if ("ARCHIVED".equals(course.status())) {
             throw ApiException.conflict("课程已归档，不能上传附件");
         }
-        if (file == null) {
-            throw ApiException.invalid("请选择要上传的附件");
-        }
-        String originalName = UploadRules.safeOriginalName(file.getOriginalFilename());
-        byte[] content;
-        try {
-            content = file.getBytes();
-        } catch (IOException ex) {
-            throw new IllegalStateException("读取上传文件失败", ex);
-        }
-        if (content.length == 0) {
-            throw ApiException.invalid("附件内容为空，请重新选择文件");
-        }
-        if (content.length > UploadRules.MAX_SIZE) {
-            throw ApiException.invalid("文件不能超过 30 MB");
-        }
-        return files.store(actor.id(), originalName, UploadRules.contentType(file.getContentType()), content,
-                StoredFileGateway.Purpose.ASSIGNMENT, courseId);
+        return files.store(actor.id(), file, StoredFiles.Purpose.ASSIGNMENT, courseId);
     }
 
     /** 下载作业附件：仅课程成员，学生看不到草稿附件。 */
@@ -181,7 +160,7 @@ class AssignmentService {
         if (row.attachmentFileId() == null) {
             throw ApiException.notFound("该作业没有附件");
         }
-        StoredFileMeta meta = repo.findFile(row.attachmentFileId())
+        StoredFileMeta meta = files.find(row.attachmentFileId())
                 .orElseThrow(() -> ApiException.notFound("附件不存在"));
         return new FileDownload(meta.originalName(), meta.contentType(), files.load(meta));
     }
@@ -196,7 +175,7 @@ class AssignmentService {
     private AssignmentView toView(AssignmentRepository.AssignmentRow row, AssignmentAccess.Actor actor, boolean teacher) {
         AssignmentView.AttachmentView attachment = null;
         if (row.attachmentFileId() != null) {
-            attachment = repo.findFile(row.attachmentFileId())
+            attachment = files.find(row.attachmentFileId())
                     .map(f -> new AssignmentView.AttachmentView(f.id(), f.originalName(), f.sizeBytes(), f.contentType()))
                     .orElse(null);
         }
@@ -214,7 +193,7 @@ class AssignmentService {
     }
 
     private AssignmentView.SubmissionSummary toSummary(AssignmentRepository.SubmissionRow row) {
-        StoredFileMeta meta = repo.findFile(row.fileId()).orElse(null);
+        StoredFileMeta meta = files.find(row.fileId()).orElse(null);
         return new AssignmentView.SubmissionSummary(
                 row.id(),
                 row.score() == null ? "SUBMITTED" : "GRADED",
@@ -293,12 +272,12 @@ class AssignmentService {
         if (fileId <= 0) {
             throw ApiException.invalid("附件编号不合法");
         }
-        StoredFileMeta meta = repo.findFile(fileId)
+        StoredFileMeta meta = files.find(fileId)
                 .orElseThrow(() -> ApiException.invalid("附件文件不存在，请重新上传"));
         if (meta.uploadedBy() != actor.id()) {
             throw ApiException.invalid("只能使用本人上传的文件作为附件");
         }
-        if (!files.belongsTo(meta, StoredFileGateway.Purpose.ASSIGNMENT, courseId)) {
+        if (!files.belongsTo(meta, StoredFiles.Purpose.ASSIGNMENT, courseId)) {
             throw ApiException.invalid("请为当前课程重新上传作业附件");
         }
         return fileId;

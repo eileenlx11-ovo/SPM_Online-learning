@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const state = {
   courseId: getCourseId(),
   courses: [],
+  enrolled: [],
   session: null,
   announcements: [],
   openId: null,
@@ -29,11 +30,38 @@ function populateCoursePicker() {
   const select = $("course-select");
   select.replaceChildren();
   for (const course of state.courses) {
-    const option = node("option", "", `${course.id} · ${course.title}`);
+    const joined = state.enrolled.some(item => item.id === course.id);
+    const option = node("option", "", course.title + (joined ? "（我的课程）" : ""));
     option.value = String(course.id);
     select.append(option);
   }
   select.value = String(state.courseId);
+}
+
+function renderAction() {
+  const host = $("course-action");
+  host.replaceChildren();
+  const id = state.courseId;
+  const role = state.session?.account.role;
+  const member = state.enrolled.some(course => course.id === id);
+  const entry = (label, href) => {
+    const link = node("a", "button", label);
+    link.href = href;
+    host.append(link);
+  };
+  if (!role) {
+    host.append(node("p", "", "加入课程后，登录即可查看课件、作业和测验。"));
+    entry("登录学习", "/accounts/login.html?next=" + encodeURIComponent(courseUrl("index.html",id)));
+  } else if (role === "ADMIN") {
+    entry("管理这门课程", "/platform/index.html?courseId=" + id);
+  } else if (!member) {
+    host.append(node("p", "", "你还没有加入这门课，可联系管理员添加。"));
+    if (state.enrolled.length) entry("返回我的课程", courseUrl("index.html",state.enrolled[0].id));
+  } else if (role === "TEACHER") {
+    entry("管理课程课件", "/materials/index.html?courseId=" + id);
+  } else {
+    entry("打开课程课件", "/materials/index.html?courseId=" + id);
+  }
 }
 
 function renderTeam(team) {
@@ -52,8 +80,7 @@ function renderTeam(team) {
     const body = node("div");
     body.append(
       node("h3", "", member.displayName || "教师"),
-      node("div", "team-role", member.responsibility || "课程教师"),
-      node("p", "team-task", `课程编号 ${state.courseId} · 账号编号 ${member.userId}`)
+      node("div", "team-role", member.responsibility || "课程教师")
     );
     card.append(avatar, body);
     host.append(card);
@@ -183,7 +210,7 @@ async function refreshFromEvent(source, payload, retry = 0) {
     } else if (payload) {
       toast("公告列表已实时同步", "info");
     }
-    if (source.readyState === EventSource.OPEN) setLive(true, "实时同步已连接");
+    if (source.readyState === EventSource.OPEN) setLive(true, "公告实时更新中");
   } catch {
     if (version !== state.syncVersion || source !== state.eventSource) return;
     if (retry >= 3) return setLive(false, "同步失败，请刷新页面");
@@ -239,6 +266,7 @@ async function switchCourse(courseId) {
   rememberCourseId(courseId);
   replaceCourseInUrl(courseId);
   renderShell({ active: "home", courseId, session: state.session });
+  renderAction();
   setLive(null, "正在连接实时同步");
   await loadAndConnect();
 }
@@ -252,7 +280,9 @@ async function initialize() {
   renderShell({ active: "home", courseId: state.courseId, session: state.session });
 
   try {
-    state.courses = await api("/courses");
+    const role = state.session?.account.role;
+    [state.courses, state.enrolled] = await Promise.all([api("/courses"),
+      role === "TEACHER" || role === "STUDENT" ? api("/me/courses") : []]);
   } catch (error) {
     setMessage($("page-error"), error.message || "课程目录读取失败", "error");
     return;
@@ -260,16 +290,28 @@ async function initialize() {
   if (!state.courses.length) {
     setMessage($("page-error"), "当前没有可访问的课程，请联系管理员创建课程。", "warning");
     $("course-title").textContent = "暂无课程";
+    $("course-select").disabled = true;
+    $("live-status").hidden = $("course-id-chip").hidden = true;
+    if (state.session?.account.role === "ADMIN") {
+      const link = node("a","button","新建课程");
+      link.href = "/platform/index.html";
+      $("course-action").append(link);
+    }
     $("course-description").textContent = "课程创建后会显示在这里。";
     return;
   }
+  if (!new URLSearchParams(location.search).has("courseId") && state.enrolled.length &&
+      !state.enrolled.some(c => c.id === state.courseId)) state.courseId = state.enrolled[0].id;
   if (!state.courses.some(course => course.id === state.courseId)) {
     state.courseId = state.courses[0].id;
     rememberCourseId(state.courseId);
     replaceCourseInUrl(state.courseId);
   }
   renderShell({ active: "home", courseId: state.courseId, session: state.session });
+  rememberCourseId(state.courseId);
+  replaceCourseInUrl(state.courseId);
   populateCoursePicker();
+  renderAction();
   $("course-select").addEventListener("change", event => switchCourse(Number(event.target.value)));
   await loadAndConnect();
 }

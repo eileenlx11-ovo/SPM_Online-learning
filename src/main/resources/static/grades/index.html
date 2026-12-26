@@ -1,15 +1,21 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>成绩与学情 · SPM</title>
 <link rel="stylesheet" href="grades.css">
-<header><nav><strong>SPM</strong> 在线学习　<a style="color:inherit" href="/accounts/index.html">登录与账号</a> <span id="identity"></span></nav></header>
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+</head>
+<body>
+<header id="site-header"></header>
 <main>
 <div class="row"><h1>成绩与学情</h1><button id="reload">刷新数据</button></div>
 <p role="status" id="message">正在读取成绩…</p>
 <div id="app"></div>
 </main>
-<dialog><form method="dialog"><button>关闭</button></form><article></article></dialog>
+<dialog aria-labelledby="detail-title"><form method="dialog"><button>关闭</button></form><article></article></dialog>
 <script type="module" src="grades.js"></script>
+</body>
 </html>

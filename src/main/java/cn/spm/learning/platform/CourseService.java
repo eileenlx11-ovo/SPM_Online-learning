@@ -28,6 +28,10 @@ class CourseService {
         return courses.list(Status.ACTIVE);
     }
 
+    List<Summary> mine() {
+        return courses.mine(user.requireId());
+    }
+
     List<Summary> adminList(Status status) {
         user.requireAdmin();
         return courses.list(status);

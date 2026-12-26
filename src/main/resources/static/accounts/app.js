@@ -1,9 +1,13 @@
+import { renderNav } from "/site/navigation.js";
 // 个人中心：会话驱动界面，未登录显示引导，登录后展示资料与（管理员专属）账号管理。
 // 所有操作结果用文字提示呈现，账号列表渲染成表格，不再输出后端原始 JSON。
 
 let epoch = 0;
 let sessionRead = 0;
 let photoRead = 0;
+let users = [];
+let usersVersion = 0;
+let account;
 
 function clearAvatar() {
   const avatar = document.getElementById("avatar-view");
@@ -14,13 +18,18 @@ function clearAvatar() {
 
 function clearPrivateView() {
   epoch++;
+  account = null;
+  users = [];
+  ++usersVersion;
+  notice("admin-notice","");
+  renderNav("accounts",null);
   sessionRead++;
   photoRead++;
   csrf = "";
   document.getElementById("member").hidden = true;
   document.getElementById("administration").hidden = true;
   document.getElementById("user-list").replaceChildren();
-  for (const id of ["target-id", "profile-name", "pwd-old", "pwd-new", "avatar-file"]) {
+  for (const id of ["user-search", "profile-name", "pwd-old", "pwd-new", "avatar-file"]) {
     document.getElementById(id).value = "";
   }
   for (const id of ["display-name", "identity-meta"]) document.getElementById(id).textContent = "";
@@ -52,8 +61,21 @@ function showIdentity(user) {
   photoRead++;
   clearAvatar();
   if (user.avatarFileId) loadAvatar();
-  document.getElementById("administration").hidden = user.role !== "ADMIN";
+  account = user;
+  selectPanel();
 }
+
+function selectPanel() {
+  const admin = account?.role === "ADMIN" && location.hash === "#administration";
+  document.getElementById("administration").hidden = !admin;
+  document.getElementById("my-account").hidden = admin;
+  document.title = (admin ? "账号管理" : "个人中心") + " · SPM 在线学习";
+  renderNav(admin ? "accounts" : "personal",account);
+  notice("admin-notice","");
+  notice("page-notice","");
+  if (admin) reloadUserList().catch(showError);
+}
+window.addEventListener("hashchange",selectPanel);
 
 async function renderSession(refresh = false) {
   const read = ++sessionRead;
@@ -66,6 +88,7 @@ async function renderSession(refresh = false) {
   document.getElementById("member").hidden = !user;
   csrf = session?.csrfToken || "";
   if (user && (changed || refresh)) showIdentity(user);
+  if (!user) renderNav("personal",null);
   return true;
 }
 
@@ -100,34 +123,66 @@ function escapeHtml(value) {
   ));
 }
 
-function renderUsers(items) {
+const management = {
+  PENDING: [["approve","通过审核"], ["reject","驳回"]],
+  ACTIVE: [["disable","禁用"], ["reset","重置密码"]],
+  DISABLED: [["enable","启用"], ["reset","重置密码"]]
+};
+
+function renderUsers() {
   const box = document.getElementById("user-list");
-  if (!Array.isArray(items) || !items.length) {
-    box.innerHTML = '<p class="intro">暂无账号。</p>';
+  const query = document.getElementById("user-search").value.trim().toLowerCase();
+  const items = users.filter(u => [u.loginName,u.displayName,u.id].some(v => String(v).toLowerCase().includes(query)));
+  if (!items.length) {
+    box.innerHTML = '<p class="intro">没有符合条件的账号。</p>';
     return;
   }
   const rows = items.map(u => {
-    const id = Number(u.id) || 0;
-    return `<tr><td>${id}</td><td>${escapeHtml(u.loginName)}</td><td>${escapeHtml(u.displayName)}</td>`
-        + `<td>${ROLE_LABEL[u.role] || u.role}</td><td>${STATUS_LABEL[u.status] || u.status}</td>`
-        + `<td><button class="mini" data-action="pick" data-id="${id}">选择</button></td></tr>`;
+    const buttons = u.role === "ADMIN" ? [] : management[u.status] || [];
+    const controls = buttons.map(([action,label]) =>
+      `<button class="mini" data-action="${action}" data-id="${u.id}">${label}</button>`).join("");
+    return `<tr><td>${u.id}</td><td>${escapeHtml(u.loginName)}</td><td>${escapeHtml(u.displayName)}</td>`
+        + `<td>${ROLE_LABEL[u.role]}</td><td>${STATUS_LABEL[u.status]}</td><td>${controls}</td></tr>`;
   }).join("");
   box.innerHTML = '<table class="users"><thead><tr><th>编号</th><th>登录名</th><th>姓名</th>'
-      + '<th>角色</th><th>状态</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+      + '<th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
 }
+document.getElementById("user-search").addEventListener("input",renderUsers);
 
 async function reloadUserList() {
+  const read = ++usersVersion;
   const result = await request("/admin/users");
-  if (result.body.code === "OK") renderUsers(result.body.data.items);
+  if (read !== usersVersion) return;
+  if (result.body.code !== "OK") return notice("admin-notice", failMessage(result), false);
+  users = result.body.data.items.sort((a,b) => Number(b.status === "PENDING") - Number(a.status === "PENDING"));
+  renderUsers();
 }
 
-function targetId() {
-  const id = document.getElementById("target-id").value.trim();
-  if (!id) {
-    notice("page-notice", "请先填写账号编号", false);
-    return null;
-  }
-  return id;
+async function manage(name, id) {
+  const target = users.find(user => user.id === id);
+  if (!target) return;
+  const who = target.displayName + "（" + target.loginName + "）";
+  const prompts = {
+    reset:"要为" + who + "重置密码吗？旧密码和已登录的会话将立即失效。",
+    disable:"确认禁用" + who + "吗？该用户将立即退出登录。",
+    reject:"确认驳回" + who + "的注册申请吗？"
+  };
+  if (prompts[name] && !window.confirm(prompts[name])) return;
+  const actions = {
+    approve:["/admin/users/"+id+"/review","POST",{approved:true},"已通过审核"],
+    reject:["/admin/users/"+id+"/review","POST",{approved:false},"已驳回申请"],
+    enable:["/users/"+id+"/status","PATCH",{status:"ACTIVE"},"已启用"],
+    disable:["/users/"+id+"/status","PATCH",{status:"DISABLED"},"已禁用"],
+    reset:["/admin/users/"+id+"/reset-password","POST",undefined,"已重置密码"]
+  };
+  const [path,method,json,label] = actions[name];
+  const result = await request(path, {method,json});
+  const ok = result.body.code === "OK";
+  const message = ok && name === "reset" ? who + " 的临时密码为 " + result.body.data.password :
+      ok ? who + " " + label : failMessage(result);
+  notice("admin-notice", message, ok);
+  document.getElementById("admin-notice").scrollIntoView({block:"nearest"});
+  await reloadUserList();
 }
 
 async function finish(message, ok) {
@@ -170,65 +225,26 @@ async function action(name) {
       const result = await request("/me/avatar", { method: "POST", body: form });
       return finish(result.body.code === "OK" ? "头像已更新" : failMessage(result), result.body.code === "OK");
     }
-    case "list-users": {
-      const result = await request("/admin/users");
-      if (result.body.code === "OK") {
-        renderUsers(result.body.data.items);
-        notice("page-notice", "已加载账号列表", true);
-      } else {
-        notice("page-notice", failMessage(result), false);
-      }
-      return;
-    }
-    case "approve":
-    case "reject": {
-      const id = targetId();
-      if (!id) return;
-      const result = await request(`/admin/users/${id}/review`, {
-        method: "POST", json: { approved: name === "approve" }
-      });
-      notice("page-notice", result.body.code === "OK"
-          ? (name === "approve" ? "已通过审核" : "已驳回申请") : failMessage(result), result.body.code === "OK");
-      await reloadUserList();
-      return;
-    }
-    case "disable":
-    case "enable": {
-      const id = targetId();
-      if (!id) return;
-      const result = await request(`/users/${id}/status`, {
-        method: "PATCH", json: { status: name === "disable" ? "DISABLED" : "ACTIVE" }
-      });
-      notice("page-notice", result.body.code === "OK"
-          ? (name === "disable" ? "账号已禁用" : "账号已启用") : failMessage(result), result.body.code === "OK");
-      await reloadUserList();
-      return;
-    }
-    case "reset": {
-      const id = targetId();
-      if (!id) return;
-      const result = await request(`/admin/users/${id}/reset-password`, { method: "POST" });
-      if (result.body.code === "OK") {
-        notice("page-notice", "密码已重置为：" + result.body.data.password, true);
-      } else {
-        notice("page-notice", failMessage(result), false);
-      }
-      return;
-    }
+    case "list-users":
+      notice("admin-notice","");
+      return reloadUserList();
+  }
+}
+
+function showError(error) {
+  if (error.name !== "AbortError") {
+    notice(document.getElementById("administration").hidden ? "page-notice" : "admin-notice",
+      "操作未完成，请刷新并核实结果。",false);
   }
 }
 
 document.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
+  button.disabled = true;
   const name = button.dataset.action;
-  if (name === "pick") {
-    document.getElementById("target-id").value = button.dataset.id;
-    return;
-  }
-  action(name).catch(error => {
-    if (error.name !== "AbortError") notice("page-notice", "操作未完成，请刷新并核实结果。", false);
-  });
+  const result = button.dataset.id ? manage(name,Number(button.dataset.id)) : action(name);
+  result.catch(showError).finally(() => {button.disabled = false;});
 });
 
 renderSession();

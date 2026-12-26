@@ -56,6 +56,35 @@ class QuizApiTest {
     }
 
     @Test
+    void onlyTheCurrentDraftCanBeEditedAndPublished() throws Exception {
+        String initial = quizBody("初稿", List.of(Map.of("questionId",4001,"points",20)));
+        String updated = quizBody("修改稿", List.of(Map.of("questionId",4002,"points",30)));
+        String path = "/api/v1/quizzes/" + createQuiz(1001, initial);
+        String revision = "X-Draft-Revision";
+        mvc.perform(write(student,put(path)).header(revision,0)
+                .contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isForbidden());
+        mvc.perform(put(path).session(teacher.session()).header(revision,0)
+                .contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isForbidden());
+        mvc.perform(write(teacher,put(path)).header(revision,0)
+                .contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.title").value("修改稿"))
+                .andExpect(jsonPath("$.data.totalPoints").value(30))
+                .andExpect(jsonPath("$.data.revision").value(1));
+        mvc.perform(get(path+"/questions").session(student.session())).andExpect(status().isNotFound());
+        mvc.perform(write(teacher,put(path)).header(revision,0)
+                .contentType(MediaType.APPLICATION_JSON).content(initial)).andExpect(status().isConflict());
+        mvc.perform(write(teacher,post(path+"/publish")).header(revision,0)).andExpect(status().isConflict());
+        mvc.perform(write(teacher,post(path+"/publish")).header(revision,1)).andExpect(status().isOk());
+        mvc.perform(write(teacher,put(path)).header(revision,1)
+                .contentType(MediaType.APPLICATION_JSON).content(initial)).andExpect(status().isConflict());
+        mvc.perform(get(path+"/questions").session(student.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].questionId").value(4002))
+                .andExpect(jsonPath("$.data[0].correctAnswer").doesNotExist());
+    }
+
+    @Test
     void singleChoiceOptionsMustFitTheAnswerAlphabet() throws Exception {
         var options = java.util.stream.IntStream.rangeClosed(1, 27).mapToObj(i -> "选项" + i).toList();
         var valid = Map.of("type", "SINGLE", "knowledgePoint", "边界", "difficulty", "EASY",

@@ -20,9 +20,17 @@ class GradeController {
 
     @GetMapping("/me/grades/{attemptId}")
     ApiResponse<?> get(@PathVariable long attemptId) {
-        var grades = service.mine(positive(attemptId));
-        if (grades.isEmpty()) throw new Failure(404,"找不到对应的资源");
-        return ApiResponse.ok(grades.getFirst());
+        return ApiResponse.ok(service.mineById(positive(attemptId)));
+    }
+
+    @GetMapping("/me/grades/{attemptId}/mistakes")
+    ApiResponse<?> mistakes(@PathVariable long attemptId) {
+        return ApiResponse.ok(service.mistakes(positive(attemptId)));
+    }
+
+    @GetMapping("/courses/{courseId}/learning")
+    ApiResponse<?> learning(@PathVariable long courseId) {
+        return ApiResponse.ok(service.learning(positive(courseId)));
     }
 
     @GetMapping("/quizzes/{quizId}/grades")

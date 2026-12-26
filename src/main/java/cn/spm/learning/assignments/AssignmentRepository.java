@@ -149,49 +149,6 @@ class AssignmentRepository {
                 .single();
     }
 
-    // ---------- 文件元数据（stored_files，表归 D 负责，此处只按已约定结构读元数据） ----------
-
-    Optional<StoredFileMeta> findFile(long fileId) {
-        return db.sql("""
-                SELECT id, uploaded_by, original_name, storage_key, content_type, size_bytes
-                FROM stored_files WHERE id = ?
-                """)
-                .param(fileId)
-                .query((rs, row) -> new StoredFileMeta(
-                        rs.getLong("id"),
-                        rs.getLong("uploaded_by"),
-                        rs.getString("original_name"),
-                        rs.getString("storage_key"),
-                        rs.getString("content_type"),
-                        rs.getLong("size_bytes")))
-                .optional();
-    }
-
-    long insertFile(long uploadedBy, String originalName, String storageKey, String contentType, long sizeBytes) {
-        KeyHolder keys = new GeneratedKeyHolder();
-        db.sql("""
-                INSERT INTO stored_files (uploaded_by, original_name, storage_key, content_type, size_bytes)
-                VALUES (?, ?, ?, ?, ?)
-                """)
-                .params(uploadedBy, originalName, storageKey, contentType, sizeBytes)
-                .update(keys);
-        return generatedKey(keys);
-    }
-
-    /** 删除不再被任何业务引用的文件元数据；仍被引用时不删除。 */
-    int deleteFileIfUnused(long fileId) {
-        return db.sql("""
-                DELETE FROM stored_files
-                WHERE id = ?
-                  AND NOT EXISTS (SELECT 1 FROM submissions WHERE file_id = ?)
-                  AND NOT EXISTS (SELECT 1 FROM assignments WHERE attachment_file_id = ?)
-                  AND NOT EXISTS (SELECT 1 FROM materials WHERE file_id = ?)
-                  AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_file_id = ?)
-                """)
-                .params(fileId, fileId, fileId, fileId, fileId)
-                .update();
-    }
-
     // ---------- 提交与评分 ----------
 
     Optional<SubmissionRow> findSubmission(long submissionId) {

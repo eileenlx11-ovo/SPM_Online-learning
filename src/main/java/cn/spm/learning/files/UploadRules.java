@@ -1,17 +1,18 @@
-package cn.spm.learning.assignments;
+package cn.spm.learning.files;
 
+import cn.spm.learning.common.ApiException;
 import org.springframework.http.MediaType;
 
 /** 上传文件的公共校验规则：文件名、类型与大小上限（30 MB，与 application.yml 一致）。 */
-final class UploadRules {
-    static final long MAX_SIZE = 30L * 1024 * 1024;
+public final class UploadRules {
+    public static final long MAX_SIZE = 30L * 1024 * 1024;
     private static final int MAX_NAME_LENGTH = 200;
 
     private UploadRules() {
     }
 
     /** 只保留文件名本身，去掉客户端可能携带的路径，避免目录穿越。 */
-    static String safeOriginalName(String name) {
+    public static String safeOriginalName(String name) {
         if (name == null) {
             throw ApiException.invalid("文件名不能为空");
         }
@@ -24,7 +25,7 @@ final class UploadRules {
         if (base.isEmpty()) {
             throw ApiException.invalid("文件名不能为空");
         }
-        if (base.equals(".") || base.equals("..")) {
+        if (base.equals(".") || base.equals("..") || base.chars().anyMatch(Character::isISOControl)) {
             throw ApiException.invalid("文件名不合法");
         }
         if (base.length() > MAX_NAME_LENGTH) {
@@ -34,8 +35,8 @@ final class UploadRules {
     }
 
     /** 统一为可解析的 MIME 类型，无法识别时按二进制流处理。 */
-    static String contentType(String declared) {
-        if (declared == null || declared.isBlank()) {
+    public static String contentType(String declared) {
+        if (declared == null || declared.isBlank() || declared.length() > 128 || declared.chars().anyMatch(Character::isISOControl)) {
             return MediaType.APPLICATION_OCTET_STREAM_VALUE;
         }
         try {

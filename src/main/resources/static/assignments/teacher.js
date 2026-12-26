@@ -1,6 +1,6 @@
 // 教师端页面逻辑：发布作业与截止时间、草稿发布、编辑作业、提交列表、评分评语、批量下载。
 import {
-  api, bindCourse, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
+  api, bindCourse, loadCourses, download, esc, formatTime, formatScore, formatBytes, toLocalInput,
   explainError, submissionStatusLabel
 } from "/assignments/api.js";
 import { initAuthUI } from "/assignments/auth-ui.js";
@@ -76,12 +76,14 @@ function defaultDueAt() {
 
 async function loadAll() {
   const request = ++listRequest;
+  byId("createForm").closest("section").hidden = true;
   const course = courseId();
-  if (!course) return setGlobal("请填写有效的课程编号。", "error");
+  if (!course) return setGlobal("请选择课程。", "error");
   setGlobal("正在加载作业列表…");
   try {
     const assignments = await api(`/api/v1/courses/${course}/assignments`);
     if (request !== listRequest) return;
+    byId("createForm").closest("section").hidden = false;
     state.assignments = assignments;
     renderAssignments();
     setGlobal(`共 ${state.assignments.length} 项作业（含草稿）。`, "ok");
@@ -178,7 +180,7 @@ createForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const messageEl = byId("createMessage");
   const course = courseId();
-  if (!course) return setText(messageEl, "请填写有效的课程编号。", "error");
+  if (!course) return setText(messageEl, "请选择课程。", "error");
   const started = context;
   const status = event.submitter?.dataset.status || "PUBLISHED";
   const payload = validateCreate();
@@ -502,8 +504,12 @@ archiveButton.addEventListener("click", async () => {
 // 初始化：先读取登录会话，再加载课程作业
 byId("createDueAt").value = defaultDueAt();
 byId("createMaxScore").value = "100";
-await initAuthUI(authArea, () => {
+async function refreshCourses() {
   resetContext();
-  loadAll();
-});
-loadAll();
+  byId("createForm").closest("section").hidden = true;
+  try {
+    if (await loadCourses(courseInput,"TEACHER")) await loadAll();
+  } catch (err) { setGlobal(err.message, "error"); }
+}
+await initAuthUI(authArea, refreshCourses);
+await refreshCourses();

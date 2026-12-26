@@ -1,6 +1,6 @@
 // 学生端页面逻辑：作业列表、提交/覆盖提交、我的提交记录与教师评语。
 import {
-  api, bindCourse, download, esc, formatTime, formatScore, formatBytes,
+  api, bindCourse, loadCourses, download, esc, formatTime, formatScore, formatBytes,
   explainError, submissionStatusLabel
 } from "/assignments/api.js";
 import { initAuthUI } from "/assignments/auth-ui.js";
@@ -38,7 +38,7 @@ async function load() {
   listEl.replaceChildren();
   recordsEl.replaceChildren();
   const courseId = currentCourseId();
-  if (!courseId) return setMessage("请填写有效的课程编号。", "error");
+  if (!courseId) return setMessage("请选择课程。", "error");
   try {
     const [assignments, records] = await Promise.all([
       api(`/api/v1/courses/${courseId}/assignments`),
@@ -246,8 +246,14 @@ listEl.addEventListener("submit", async (event) => {
   }
 });
 
-await initAuthUI(authArea, () => {
+async function refreshCourses() {
+  loadVersion++;
+  listEl.replaceChildren();
+  recordsEl.replaceChildren();
   clearMessage();
-  load();
-});
-load();
+  try {
+    if (await loadCourses(courseInput,"STUDENT")) await load();
+  } catch (err) { setMessage(err.message, "error"); }
+}
+await initAuthUI(authArea, refreshCourses);
+await refreshCourses();

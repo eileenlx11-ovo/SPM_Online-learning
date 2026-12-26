@@ -14,3 +14,4 @@ jobs:
           cache: maven
       - run: ./mvnw -B -ntp verify
       - run: python3 tests/test_wbs.py
+      - run: node --test tests/*.test.mjs

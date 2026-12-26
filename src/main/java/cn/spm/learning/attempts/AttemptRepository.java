@@ -21,7 +21,7 @@ class AttemptRepository {
     record Attempt(long id, long quizId, long studentId, int attemptNo, String status, Instant submittedAt, long revision) {}
     record Item(long questionId, String type, String content, String optionsJson, String correctAnswer,
                 BigDecimal points, String answerText, BigDecimal score) {}
-    record Wrong(long questionId, long attemptId, long quizId, String quizTitle, String type,
+    record Wrong(long questionId, long attemptId, long quizId, long courseId, String quizTitle, String type,
                  String content, String optionsJson, String correctAnswer, BigDecimal points,
                  String answerText, int practiceCount, Instant lastPracticedAt) {}
 
@@ -164,7 +164,7 @@ class AttemptRepository {
     List<Wrong> wrongCandidates(long studentId) {
         // 每题取最近一份已发布且已批完的错误答卷，同一题在多次测验中只收录一次。
         return db.sql("""
-                SELECT q.question_id, a.id AS attempt_id, a.quiz_id, z.title AS quiz_title,
+                SELECT q.question_id, a.id AS attempt_id, a.quiz_id, z.course_id, z.title AS quiz_title,
                        q.type, q.content, q.options_json, q.correct_answer, q.points, s.answer_text,
                        0 AS practice_count, NULL AS last_practiced_at
                 FROM attempts a JOIN grade_publications p ON p.quiz_id = a.quiz_id
@@ -172,7 +172,8 @@ class AttemptRepository {
                 JOIN course_members cm ON cm.course_id = z.course_id AND cm.user_id = a.student_id
                 JOIN answers s ON s.attempt_id = a.id
                 JOIN quiz_questions q ON q.quiz_id = a.quiz_id AND q.question_id = s.question_id
-                WHERE a.student_id = ? AND a.status = 'GRADED' AND q.type IN ('SINGLE','TRUE_FALSE')
+                WHERE a.student_id = ? AND a.status = 'GRADED' AND a.graded_at <= p.published_at AND z.status = 'PUBLISHED'
+                    AND q.type IN ('SINGLE','TRUE_FALSE')
                     AND s.score < q.points
                     AND NOT EXISTS (SELECT 1 FROM quiz_questions qq LEFT JOIN answers aa
                         ON aa.attempt_id = a.id AND aa.question_id = qq.question_id
@@ -183,7 +184,7 @@ class AttemptRepository {
 
     private Wrong mapWrong(ResultSet rs, int row) throws SQLException {
         return new Wrong(rs.getLong("question_id"), rs.getLong("attempt_id"), rs.getLong("quiz_id"),
-                rs.getString("quiz_title"), rs.getString("type"), rs.getString("content"),
+                rs.getLong("course_id"), rs.getString("quiz_title"), rs.getString("type"), rs.getString("content"),
                 rs.getString("options_json"), rs.getString("correct_answer"), rs.getBigDecimal("points"),
                 rs.getString("answer_text"), rs.getInt("practice_count"), instant(rs, "last_practiced_at"));
     }
@@ -202,7 +203,7 @@ class AttemptRepository {
 
     List<Wrong> wrongBook(long studentId) {
         return db.sql("""
-                SELECT w.question_id, w.attempt_id, a.quiz_id, z.title AS quiz_title,
+                SELECT w.question_id, w.attempt_id, a.quiz_id, z.course_id, z.title AS quiz_title,
                        q.type, q.content, q.options_json, q.correct_answer, q.points,
                        s.answer_text, w.practice_count, w.last_practiced_at
                 FROM wrong_questions w JOIN attempts a ON a.id = w.attempt_id
@@ -210,7 +211,8 @@ class AttemptRepository {
                 JOIN course_members cm ON cm.course_id = z.course_id AND cm.user_id = w.student_id
                 JOIN answers s ON s.attempt_id = w.attempt_id AND s.question_id = w.question_id
                 JOIN quiz_questions q ON q.quiz_id = a.quiz_id AND q.question_id = w.question_id
-                WHERE w.student_id = ? AND a.status = 'GRADED' AND q.type IN ('SINGLE','TRUE_FALSE')
+                WHERE w.student_id = ? AND a.student_id = w.student_id AND a.status = 'GRADED' AND a.graded_at <= p.published_at AND z.status = 'PUBLISHED'
+                    AND q.type IN ('SINGLE','TRUE_FALSE')
                     AND s.score < q.points
                     AND NOT EXISTS (SELECT 1 FROM quiz_questions qq LEFT JOIN answers aa
                         ON aa.attempt_id = a.id AND aa.question_id = qq.question_id

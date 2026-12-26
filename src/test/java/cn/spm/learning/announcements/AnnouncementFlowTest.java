@@ -241,10 +241,13 @@ class AnnouncementFlowTest {
     @Test
     void wbs_1_1_4_1_to_3_helpCatalogCoversGuidesFaqAboutAndStaticPages() throws Exception {
         var help = ok(perform("GET", "/api/v1/help", null, null, null), 200);
-        assertThat(help.path("guides")).hasSize(2);
+        assertThat(help.path("guides").findValuesAsText("id")).containsExactlyInAnyOrder(
+                "teacher-publish-quiz","student-submit-quiz","teacher-materials","student-materials",
+                "teacher-assignment","student-assignment","teacher-grades","student-grades");
         JsonNode teacherGuide = null;
         JsonNode studentGuide = null;
         for (JsonNode guide : help.path("guides")) {
+            checkCourseLink(guide, guide.path("entryPath").asText().split("[?]")[0]);
             if ("教师发卷".equals(guide.path("title").asText())) teacherGuide = guide;
             if ("学生交卷".equals(guide.path("title").asText())) studentGuide = guide;
         }
@@ -265,7 +268,7 @@ class AnnouncementFlowTest {
         assertThat(faqText).contains("登录失败", "课件打不开", "交卷异常");
         assertThat(help.path("faq").findValuesAsText("solution").toString()).contains("管理员", "刷新", "答卷");
         assertThat(help.path("about").findValuesAsText("title")).containsExactly("项目介绍", "团队说明");
-        assertThat(ok(perform("GET", "/api/v1/help/guides", null, null, null), 200)).hasSize(2);
+        assertThat(ok(perform("GET", "/api/v1/help/guides", null, null, null), 200)).isEqualTo(help.path("guides"));
         error(perform("GET", "/api/v1/help/unknown", null, null, null), 404, "NOT_FOUND");
 
         for (String page : List.of("index.html", "help.html", "manage.html", "admin.html", "style.css", "app.js")) {
@@ -275,10 +278,7 @@ class AnnouncementFlowTest {
 
     private void checkCourseLink(JsonNode guide, String page) throws Exception {
         var link = guide.path("entryPath");
-        if (getClass().getResource("/static" + page) == null) {
-            assertThat(link.isNull()).as("未接入的页面不应输出链接 %s", page).isTrue();
-            return;
-        }
+        assertThat(getClass().getResource("/static" + page)).isNotNull();
         assertThat(link.asText()).isEqualTo(page + "?courseId={courseId}");
         var response = perform("GET", link.asText().replace("{courseId}", "1002"), null, null, null).getResponse();
         assertThat(response.getStatus()).isEqualTo(200);

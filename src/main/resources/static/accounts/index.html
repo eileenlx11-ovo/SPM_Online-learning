@@ -5,18 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>个人中心 · SPM 在线学习</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
 </head>
 <body>
-<header>
-  <div class="wrap bar">
-    <div class="brand">个人中心 <span>SPM · B</span></div>
-    <nav class="nav">
-      <a href="login.html">登录</a>
-      <a href="register.html">注册</a>
-      <a href="/platform/index.html">返回课程目录</a>
-    </nav>
-  </div>
-</header>
+<header id="site-header"></header>
 
 <main class="wrap">
   <!-- 未登录：引导去登录，不再展示空表单和 JSON 报错 -->
@@ -29,6 +22,7 @@
 
   <!-- 已登录：身份、资料、密码、头像 -->
   <div id="member" hidden>
+    <div id="my-account">
     <h1>个人中心</h1>
 
     <section class="card identity">
@@ -63,22 +57,17 @@
       </section>
     </div>
 
-    <!-- 仅管理员可见 -->
-    <section id="administration" class="card" hidden>
-      <h2>账号管理</h2>
-      <p class="intro">查看账号状态、审核注册、启停账号或重置密码。</p>
-      <div class="row">
-        <button data-action="list-users">查看账号状态</button>
-        <input id="target-id" type="number" placeholder="账号编号">
+    </div>
+    <section id="administration" hidden>
+      <h1>账号管理</h1>
+      <div class="card">
+        <div class="row">
+          <input id="user-search" type="search" placeholder="搜索登录名、姓名或编号" aria-label="搜索账号">
+          <button data-action="list-users">刷新列表</button>
+        </div>
+        <p id="admin-notice" class="notice" role="status"></p>
+        <div id="user-list" class="user-list"></div>
       </div>
-      <div class="row admin-actions">
-        <button data-action="approve">通过审核</button>
-        <button data-action="reject">驳回</button>
-        <button data-action="disable">禁用</button>
-        <button data-action="enable">启用</button>
-        <button data-action="reset">重置密码</button>
-      </div>
-      <div id="user-list" class="user-list"></div>
     </section>
   </div>
 
@@ -86,6 +75,6 @@
 </main>
 
 <script src="common.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

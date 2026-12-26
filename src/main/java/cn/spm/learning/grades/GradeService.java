@@ -31,7 +31,8 @@ class GradeService {
         Failure(int status, String message) { super(message); this.status = status; }
     }
 
-    record Context(User user, List<Quiz> quizzes) {}
+    record Context(User user, List<Course> courses, List<Quiz> quizzes) {}
+    record Learning(List<User> students, List<Homework> homework, List<Chapter> chapters) {}
     record Report(Quiz quiz, List<User> students, List<Grade> grades, List<Homework> homework,
                   List<Chapter> chapters, long submitted, long pending, BigDecimal average,
                   boolean gradingComplete) {}
@@ -46,11 +47,29 @@ class GradeService {
 
     Context context() {
         var user = require(null);
-        return new Context(user,"TEACHER".equals(user.role()) ? repo.quizzes(user.id()) : List.of());
+        return new Context(user,repo.courses(user.id()),"TEACHER".equals(user.role()) ? repo.quizzes(user.id()) : List.of());
     }
 
     List<Grade> mine(Long attempt) {
         return repo.grades(require("STUDENT").id(),null,attempt);
+    }
+
+    Grade mineById(long attempt) {
+        var grades = mine(attempt);
+        if (grades.isEmpty()) throw new Failure(404,"找不到对应的资源");
+        return grades.getFirst();
+    }
+
+    List<Mistake> mistakes(long attempt) {
+        var grade = mineById(attempt);
+        return repo.mistakes(grade.studentId(),grade.attemptId());
+    }
+
+    Learning learning(long course) {
+        long teacher = require("TEACHER").id();
+        if (repo.courses(teacher).stream().noneMatch(c -> c.id()==course))
+            throw new Failure(404,"找不到对应的资源");
+        return new Learning(repo.students(course),repo.homework(course),repo.chapters(course));
     }
 
     Report report(long id) {

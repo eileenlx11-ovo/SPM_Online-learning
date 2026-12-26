@@ -1,9 +1,9 @@
-package cn.spm.learning.assignments;
+package cn.spm.learning.common;
 
 import org.springframework.http.HttpStatus;
 
-/** 作业模块的业务异常，由 AssignmentExceptionHandler 统一转换为 ApiResponse。 */
-class ApiException extends RuntimeException {
+/** 文件、课件和作业共用的业务错误。 */
+public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
 
@@ -21,23 +21,23 @@ class ApiException extends RuntimeException {
         return code;
     }
 
-    static ApiException invalid(String message) {
+    public static ApiException invalid(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", message);
     }
 
-    static ApiException unauthorized(String message) {
+    public static ApiException unauthorized(String message) {
         return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", message);
     }
 
-    static ApiException forbidden(String message) {
+    public static ApiException forbidden(String message) {
         return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", message);
     }
 
-    static ApiException notFound(String message) {
+    public static ApiException notFound(String message) {
         return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", message);
     }
 
-    static ApiException conflict(String message) {
+    public static ApiException conflict(String message) {
         return new ApiException(HttpStatus.CONFLICT, "CONFLICT", message);
     }
 }

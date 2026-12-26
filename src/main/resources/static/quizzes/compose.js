@@ -1,8 +1,10 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
   statusLabel, statusClass, formatPoints, formatDateTime, numberOrNull,
-  requireTeacher, loadTeacherCourses, loadChapters
-} from './common.js?v=20261223a';
+  requireTeacher, selectCourse, loadTeacherCourses, loadChapters
+} from './common.js';
+
+import { el, answerFields } from '/site/question.js';
 
 let courseVersion = 0;
 const state = {
@@ -10,6 +12,7 @@ const state = {
   chapters: [],
   questions: [],
   quizzes: [],
+  editing: null,
   selected: new Map(),
   submitting: false
 };
@@ -38,6 +41,7 @@ function initCourses(courses) {
   const param = Number(new URLSearchParams(location.search).get('courseId'));
   const target = courses.find(course => course.id === param) || courses[0];
   state.courseId = target.id;
+  selectCourse(state.courseId);
   select.value = String(target.id);
   return true;
 }
@@ -79,9 +83,7 @@ async function refreshChapters(version) {
 
   const quizChapter = $('#quiz-chapter');
   const previousQuiz = quizChapter.value;
-  quizChapter.innerHTML = state.chapters.length
-    ? chapterOptions
-    : '<option value="">不指定章节</option>';
+  quizChapter.innerHTML = '<option value="">不指定章节</option>' + chapterOptions;
   if (previousQuiz && state.chapters.some(chapter => String(chapter.id) === previousQuiz)) {
     quizChapter.value = previousQuiz;
   } else if (state.chapters.length) {
@@ -143,7 +145,7 @@ function renderQuizTable() {
             <td>${quiz.publishedAt ? formatDateTime(quiz.publishedAt) : '<span class="muted">未发布</span>'}</td>
             <td>
               ${quiz.status === 'DRAFT'
-                ? `<button type="button" class="btn-ghost btn-sm" data-publish="${quiz.id}">发布</button>`
+                ? `<button type="button" class="btn-ghost btn-sm" data-preview="${quiz.id}">预览并发布</button>`
                 : `<a class="btn-ghost btn-sm" href="grading.html?courseId=${state.courseId}&quizId=${quiz.id}">批改答卷</a>`}
             </td>
           </tr>`).join('')}
@@ -151,22 +153,95 @@ function renderQuizTable() {
     </table>`;
 }
 
-async function publishQuiz(quizId, button) {
-  const quiz = state.quizzes.find(item => item.id === quizId);
-  if (!quiz || !button.isConnected) return;
+const preview = $('#preview');
+const previewError = $('#preview-error');
+
+function editDraft(quiz, questions) {
+  if ((state.selected.size || $('#quiz-title').value || $('#quiz-requirements').value) &&
+      !confirm('当前未保存的组卷内容将被替换，继续修改这份草稿吗？')) return;
+  resetBuilder();
+  state.editing = quiz;
+  $('#builder-title').textContent = '修改草稿 · ' + quiz.title;
+  $('#quiz-title').value = quiz.title;
+  $('#quiz-requirements').value = quiz.requirements;
+  $('#quiz-attempts').value = quiz.maxAttempts;
+  $('#quiz-chapter').value = quiz.chapterId ?? '';
+  $('#quiz-submit').textContent = '保存修改并预览';
+  $('#cancel-edit').hidden = false;
+  $('#draft-hint').textContent = '保存时将采用题库中的最新内容，请在发布前核对预览。';
+  for (const id of ['#pick-chapter','#pick-type','#pick-difficulty','#pick-knowledge']) $(id).value = '';
+  for (const q of questions) {
+    const question = state.questions.find(item => item.id === q.questionId);
+    state.selected.set(q.questionId, {question: question ?? {...q, id:q.questionId}, points:q.points});
+  }
+  renderPicker();
+  renderPicked();
+  preview.close();
+  $('#builder-title').scrollIntoView({block:'start'});
+  $('#quiz-title').focus({preventScroll:true});
+}
+
+async function previewDraft(quiz) {
+  if (!quiz || quiz.status !== 'DRAFT') return;
   const version = courseVersion;
-  const name = `《${quiz.title}》`;
-  if (!window.confirm(`确定发布测验${name}吗？\n发布后题目与分值将锁定，学生即可看到该测验。`)) return;
-  button.disabled = true;
+  const publish = $('#publish-preview');
+  const edit = $('#edit-preview');
+  const questions = $('#preview-questions');
+  $('#preview-title').textContent = quiz.title;
+  $('#preview-meta').textContent = `${quiz.questionCount} 道题 · 总分 ${formatPoints(quiz.totalPoints)} 分 · 限交 ${quiz.maxAttempts} 次`;
+  $('#preview-requirements').textContent = quiz.requirements;
+  previewError.hidden = true;
+  questions.textContent = '正在读取草稿…';
+  publish.disabled = edit.disabled = true;
+  preview.showModal();
+  preview.scrollTop = 0;
+  const current = () => version === courseVersion && preview.open && preview.dataset.quiz === String(quiz.id);
+  preview.dataset.quiz = String(quiz.id);
   try {
-    const published = await api(`/quizzes/${quizId}/publish`, { method: 'POST' });
+    const rows = await api(`/quizzes/${quiz.id}/questions`);
+    const latest = await api(`/quizzes/${quiz.id}`);
+    if (!current()) return;
+    if (latest.status !== 'DRAFT' || latest.revision !== quiz.revision)
+      throw new Error('草稿已修改或已发布。请关闭预览并刷新测验列表。');
+    questions.replaceChildren();
+    for (const row of rows) {
+      const card = el('section', null, 'preview-question');
+      const heading = el('div', null, 'question-heading');
+      heading.append(el('strong', String(row.positionNo).padStart(2, '0') + ' / ' + typeLabel(row.type)),
+        el('span', formatPoints(row.points) + ' 分'));
+      card.append(heading, answerFields(row, 'preview-' + row.questionId, false));
+      questions.append(card);
+    }
+    edit.onclick = () => editDraft(quiz, rows);
+    publish.onclick = () => publishQuiz(quiz);
+    publish.disabled = edit.disabled = false;
+  } catch (error) {
+    if (current()) questions.textContent = error.message;
+  }
+}
+
+async function publishQuiz(quiz) {
+  if (!window.confirm(`确定发布测验《${quiz.title}》吗？发布后题目与分值将锁定，学生即可作答。`)) return;
+  const version = courseVersion;
+  const publish = $('#publish-preview');
+  const edit = $('#edit-preview');
+  publish.disabled = edit.disabled = true;
+  try {
+    await api(`/quizzes/${quiz.id}/publish`, {
+      method: 'POST', headers: { 'X-Draft-Revision': String(quiz.revision) }
+    });
     if (version !== courseVersion) return;
-    showMessage(`测验 #${published.id}《${published.title}》已发布。`);
+    if (preview.dataset.quiz === String(quiz.id)) preview.close();
+    if (state.editing?.id === quiz.id) resetBuilder();
+    showMessage(`测验《${quiz.title}》已发布。`);
     await loadQuizzes();
   } catch (error) {
     if (version !== courseVersion) return;
-    button.disabled = false;
-    showMessage('发布失败：' + error.message, true);
+    if (!preview.open || preview.dataset.quiz !== String(quiz.id)) return showMessage(error.message,true);
+    previewError.textContent = error.message;
+    previewError.hidden = false;
+    previewError.scrollIntoView({block:'center'});
+    publish.disabled = edit.disabled = false;
   }
 }
 
@@ -249,7 +324,7 @@ function renderPicked() {
   $('#picked-count').textContent = `${entries.length} 题`;
   const box = $('#picked-list');
   if (!entries.length) {
-    box.innerHTML = '<p class="empty-inline">还没有选择题目，请在左侧勾选。</p>';
+    box.innerHTML = '<p class="empty-inline">还没有选择题目，请从题库勾选。</p>';
   } else {
     box.innerHTML = entries.map((entry, index) => `
       <div class="picked-item">
@@ -335,6 +410,11 @@ function removePicked(id) {
 /* ---------- 保存测验 ---------- */
 
 function resetBuilder() {
+  state.editing = null;
+  $('#builder-title').textContent = '新建测验';
+  $('#quiz-submit').textContent = '保存为草稿';
+  $('#cancel-edit').hidden = true;
+  $('#draft-hint').textContent = '草稿仅教师可见。';
   state.selected.clear();
   $('#quiz-form').reset();
   $('#quiz-attempts').value = '1';
@@ -364,7 +444,7 @@ async function saveQuiz(event) {
   }
   const entries = [...state.selected.values()];
   if (!entries.length) {
-    showMessage('请先从左侧题库勾选至少一道题目。', true);
+    showMessage('请先从题库勾选至少一道题目。', true);
     return;
   }
   for (const entry of entries) {
@@ -390,17 +470,20 @@ async function saveQuiz(event) {
   const button = $('#quiz-submit');
   button.disabled = true;
   try {
-    const quiz = await api(`/courses/${state.courseId}/quizzes`, {
-      method: 'POST',
+    const draft = state.editing;
+    const quiz = await api(draft ? `/quizzes/${draft.id}` : `/courses/${state.courseId}/quizzes`, {
+      method: draft ? 'PUT' : 'POST',
+      headers: draft ? { 'X-Draft-Revision': String(draft.revision) } : {},
       body: JSON.stringify(payload)
     });
     if (version !== courseVersion) return;
-    showMessage(`已创建草稿测验 #${quiz.id}《${quiz.title}》，共 ${quiz.questionCount} 题，总分 ${formatPoints(quiz.totalPoints)} 分。`);
+    showMessage(`已保存草稿 #${quiz.id}《${quiz.title}》，共 ${quiz.questionCount} 题，总分 ${formatPoints(quiz.totalPoints)} 分。`);
     resetBuilder();
     await loadQuizzes();
+    if (version === courseVersion) await previewDraft(quiz);
   } catch (error) {
     if (version !== courseVersion) return;
-    showMessage('创建测验失败：' + error.message, true);
+    showMessage('保存草稿失败，' + error.message, true);
   } finally {
     state.submitting = false;
     button.disabled = false;
@@ -414,6 +497,7 @@ async function onCourseChange() {
   if (!courseId) return;
   const version = ++courseVersion;
   state.courseId = courseId;
+  selectCourse(state.courseId);
   state.chapters = [];
   state.questions = [];
   state.quizzes = [];
@@ -433,8 +517,13 @@ function bindEvents() {
   $('#compose-course').addEventListener('change', onCourseChange);
   $('#quiz-refresh').addEventListener('click', loadQuizzes);
   $('#quiz-list').addEventListener('click', event => {
-    const button = event.target.closest('[data-publish]');
-    if (button) publishQuiz(Number(button.dataset.publish), button);
+    const button = event.target.closest('[data-preview]');
+    if (button) previewDraft(state.quizzes.find(q => q.id === Number(button.dataset.preview)));
+  });
+  $('#close-preview').addEventListener('click', () => preview.close());
+  $('#cancel-edit').addEventListener('click', resetBuilder);
+  preview.addEventListener('close', () => {
+    if (!preview.open) $('#preview-questions').replaceChildren();
   });
 
   ['#pick-chapter', '#pick-type', '#pick-difficulty'].forEach(selector => {

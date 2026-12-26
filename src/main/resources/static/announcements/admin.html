@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
   <title>异常公告处理 · SPM 在线学习</title>
   <link rel="stylesheet" href="/announcements/style.css">
+  <link rel="stylesheet" href="/site/navigation.css">
   <script type="module" src="/announcements/admin.js"></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
     <section id="auth-gate" class="panel gate" hidden>
       <div class="gate-icon" aria-hidden="true">!</div>
       <h1>管理员登录后处理异常公告</h1>
-      <p>编辑修正、下线公告和查看维护记录均校验管理员会话、CSRF 令牌与真实操作日志。</p>
+      <p>请使用管理员账号登录，修正或下线公告并查看维护记录。</p>
       <div class="gate-actions">
         <a class="button button-primary" href="/accounts/index.html">前往账号与个人中心</a>
         <a class="button" href="/announcements/index.html">返回课程首页</a>
@@ -27,9 +28,8 @@
     <div id="admin-app" hidden>
       <div class="page-heading">
         <div>
-          <p class="eyebrow">ADMIN CONSOLE</p>
           <h1>异常公告处理</h1>
-          <p>管理员可修正已发布公告或将其下线；下线后首页列表与旧链接均不可读，维护记录继续保留在操作日志中。</p>
+          <p>修正后的内容将立即更新。下线后，访客和学生无法再通过原链接查看公告。</p>
         </div>
         <div class="heading-actions">
           <a class="button" href="/announcements/manage.html">教师公告管理</a>
@@ -43,9 +43,8 @@
         <section class="panel" aria-labelledby="admin-list-heading">
           <div class="panel-header">
             <div>
-              <p class="eyebrow">ANNOUNCEMENTS</p>
               <h2 id="admin-list-heading">公告处理</h2>
-              <p>可按课程与状态筛选；已下线公告仍在此处保留状态记录。</p>
+              <p>可按课程与状态筛选。已下线公告仍在此处保留状态记录。</p>
             </div>
             <span id="admin-count" class="count-pill">0 条</span>
           </div>
@@ -70,7 +69,6 @@
         <section class="panel" aria-labelledby="records-heading">
           <div class="panel-header">
             <div>
-              <p class="eyebrow">AUDIT TRAIL</p>
               <h2 id="records-heading">维护记录</h2>
               <p>读取 A 岗操作日志接口，记录发布、修正、删除与下线。</p>
             </div>
@@ -87,7 +85,6 @@
 
   <dialog id="edit-dialog" aria-labelledby="edit-title">
     <form id="edit-form" class="dialog-card">
-      <p class="eyebrow">CORRECT ANNOUNCEMENT</p>
       <h2 id="edit-title">编辑修正公告</h2>
       <p class="help-text">修正已发布公告后，访客和学生会立即看到新内容，操作日志会记入本次管理员修正。</p>
       <input id="edit-id" type="hidden">
@@ -111,7 +108,6 @@
 
   <dialog id="offline-dialog" aria-labelledby="offline-title">
     <div class="dialog-card">
-      <p class="eyebrow">OFFLINE ANNOUNCEMENT</p>
       <h2 id="offline-title">确认下线这条公告？</h2>
       <p id="offline-message" class="help-text"></p>
       <div class="dialog-actions">

@@ -1,3 +1,4 @@
+import { renderNav, courseFromUrl, courseLink, setCourse } from "/site/navigation.js";
 const $ = selector => document.querySelector(selector)
 const app = $('#app')
 const message = $('#message')
@@ -25,7 +26,7 @@ function resetSession(){
   $('dialog').close()
   $('article').replaceChildren()
   app.replaceChildren()
-  $('#identity').textContent=''
+  renderNav('grades',null)
   location.reload()
 }
 
@@ -52,35 +53,132 @@ async function request(path,options={}) {
   return result.data
 }
 
-app.addEventListener('click',e=>{
-  const g=grades.find(item=>String(item.attemptId)===e.target.dataset.id)
-  if(!g) return
-  $('article').innerHTML=`<h2>${esc(g.title)}</h2>${esc(g.displayName)} · 答卷 #${g.attemptId} · 总分 ${score(g)}
-    ${g.items.map(i=>`<hr><div class="row"><b>第 ${i.positionNo} 题 · ${types[i.type]}</b>
-    <b>${i.score??'待批'} / ${i.points}</b></div><p>${esc(i.content)}</p>
-    ${i.feedback?'<p>教师评语 · '+esc(i.feedback)+'</p>':''}`).join('')}`
-  $('dialog').showModal()
+const dialog = $('dialog')
+const query = new URLSearchParams(location.search)
+const courseOptions = courses => courses.map(c=>
+  `<option value="${c.id}">${esc(c.title)}${c.status==='ARCHIVED'?'（已归档）':''}</option>`).join('')
+let detailVersion = 0
+dialog.addEventListener('close',()=>{
+  if (!dialog.open) { detailVersion++; $('article').replaceChildren() }
 })
 
-function student() {
-  app.innerHTML=`<section><h2>我的成绩 · 已发布 ${grades.length} 份</h2>
-    <div class="row"><input type="search" aria-label="测验名称" placeholder="搜索测验名称">
-    <label>发布日期 <input type="date"></label></div><p></p><div id="history"></div></section>`
-  function filter(){
-    const rows=grades.filter(g=>g.title.includes($('input').value.trim()) &&
-      (!$('[type=date]').value || new Date(g.publishedAt).toLocaleDateString('sv-SE')===$('[type=date]').value))
-    $('#history').innerHTML=rows.length?table(['测验','课程','发布时间','总分','操作'],
-      rows.map(g=>[esc(g.title),esc(g.courseTitle),date(g.publishedAt),score(g),detail(g)])):'暂无符合条件的成绩'
+function syncCourse(course,quiz) {
+  const url=new URL(location.href)
+  for(const [key,id] of Object.entries({courseId:course,quizId:quiz,attemptId:null})){
+    if(id)url.searchParams.set(key,id)
+    else url.searchParams.delete(key)
   }
+  history.replaceState(null,'',url)
+  if(course)setCourse(course)
+  renderNav('grades',session.account,course)
+}
+
+function answerText(value,options) {
+  if(!value)return '未作答'
+  if(value==='TRUE')return '正确'
+  if(value==='FALSE')return '错误'
+  const option=options[value.toUpperCase().charCodeAt(0)-65]
+  return option?value+' · '+option:value
+}
+
+async function showDetail(g,onlyMistakes) {
+  const seq=++detailVersion
+  const mine=session.account.role==='STUDENT'
+  const article=$('article')
+  article.innerHTML=`<h2 id="detail-title">${esc(g.title)}</h2>
+    <p>${esc(g.displayName)} · 第 ${g.attemptNo} 次提交 · 总分 ${score(g)}</p>
+    ${mine?`<div class="filters">
+      <button data-id="${g.attemptId}" aria-pressed="${!onlyMistakes}">评分详情</button>
+      <button data-id="${g.attemptId}" data-mistakes aria-pressed="${onlyMistakes}">本次错题</button></div>`:''}
+    <div id="detail-items" aria-live="polite">正在读取…</div>`
+  if(!dialog.open)dialog.showModal()
+  else article.querySelector('[aria-pressed=true]')?.focus()
+  dialog.scrollTop=0
+  const target=$('#detail-items')
+  try {
+    const wrong=onlyMistakes?await request('/me/grades/'+g.attemptId+'/mistakes'):[]
+    if(seq!==detailVersion||!dialog.open||reloading)return
+    const answers=new Map(wrong.map(item=>[item.positionNo,item]))
+    const items=g.items.filter(i=>!onlyMistakes||answers.has(i.positionNo))
+    target.innerHTML=items.map(i=>{
+      const w=answers.get(i.positionNo)
+      return `<hr><div class="row"><b>第 ${i.positionNo} 题 · ${types[i.type]}</b>
+        <b>${i.score??'待批'} / ${i.points}</b></div><p>${esc(i.content)}</p>
+        ${w?`<p class="mine">我的答案　${esc(answerText(w.answerText,w.options))}</p>
+             <p class="key">正确答案　${esc(answerText(w.correctAnswer,w.options))}</p>`:''}
+        ${i.feedback?'<p>教师评语 · '+esc(i.feedback)+'</p>':''}`
+    }).join('')||'<p>本次没有答错的单选题或判断题。</p>'
+    if(onlyMistakes&&wrong.length) {
+      target.insertAdjacentHTML('afterbegin','<p>只列出这次答错的单选题和判断题。简答题评语见「评分详情」。</p>')
+      target.insertAdjacentHTML('beforeend',
+        `<a href="${courseLink('/attempts/study.html',g.courseId)}#wrong">去错题本练习</a>`)
+    }
+  } catch(err) { if(seq===detailVersion)target.textContent=err.message }
+}
+
+function openClicked(e) {
+  const button=e.target.closest('button[data-id]')
+  if(!button)return
+  const grade=grades.find(item=>String(item.attemptId)===button.dataset.id)
+  if(grade)showDetail(grade,button.hasAttribute('data-mistakes'))
+}
+app.addEventListener('click',openClicked)
+dialog.addEventListener('click',openClicked)
+
+function student(ctx) {
+  $('h1').textContent='我的成绩'
+  document.title='我的成绩 · SPM 在线学习'
+  app.innerHTML=`<section><div class="filters">
+    <select id="course" aria-label="选择课程"><option value="">全部课程</option>${courseOptions(ctx.courses)}</select>
+    <input id="search" type="search" aria-label="测验名称" placeholder="搜索测验名称">
+    <label>发布日期 <input type="date" id="date"></label></div>
+    <p id="found" role="status"></p><div id="history"></div></section>`
+  const course=$('#course')
+  if(ctx.courses.some(c=>c.id===courseFromUrl()))course.value=String(courseFromUrl())
+  const requested=grades.find(g=>g.quizId===Number(query.get('quizId'))&&(!course.value||String(g.courseId)===course.value))
+  if(requested)$('#search').value=requested.title
+  function filter(){
+    const rows=grades.filter(g=>(!course.value||String(g.courseId)===course.value)&&
+      g.title.toLowerCase().includes($('#search').value.trim().toLowerCase()) &&
+      (!$('#date').value || new Date(g.publishedAt).toLocaleDateString('sv-SE')===$('#date').value))
+    $('#found').textContent=rows.length?'共 '+rows.length+' 份已发布的成绩':grades.length?
+      '没有符合条件的成绩，请调整筛选条件。':'教师发布成绩后，你可以在这里查看得分、评语和本次错题。'
+    $('#history').innerHTML=rows.map(g=>`<div class="grade-row">
+      <div><strong>${esc(g.title)}</strong> · 第 ${g.attemptNo} 次
+      <small>${esc(g.courseTitle)} · ${date(g.publishedAt).split(' ')[0]} 发布</small></div>
+      <b>${score(g)} <small>/ ${Number(g.items.reduce((sum,i)=>sum+i.points,0).toFixed(2))}</small></b>
+      <div class="filters">${detail(g)}<button data-id="${g.attemptId}" data-mistakes>本次错题</button></div>
+    </div>`).join('')
+  }
+  course.onchange=()=>{syncCourse(course.value);$('#search').value='';filter()}
   app.querySelectorAll('input').forEach(input=>input.oninput=filter)
   filter()
+  const target=grades.find(g=>g.attemptId===Number(query.get('attemptId')))
+  if(target&&(!requested||requested.quizId===target.quizId)&&(!course.value||String(target.courseId)===course.value))
+    showDetail(target,false)
+}
+
+function chapterChart(r) {
+  return `<section><h2>章节完成人数</h2>${r.chapters.map(c=>bar(c.title,c.completed,r.students.length)).join('')||'暂无章节'}</section>`
 }
 
 async function teacher(ctx) {
-  if(!ctx.quizzes.length){app.textContent='暂无已发布的测验';return}
-  app.innerHTML='<select aria-label="选择测验">'+ctx.quizzes.map(q=>
-    `<option value="${q.id}">${esc(q.courseTitle)} · ${esc(q.title)} #${q.id}</option>`).join('')+'</select><div id="report"></div>'
-  const select=$('select')
+  if(!ctx.courses.length){app.textContent='你还没有加入课程。';return}
+  app.innerHTML=`<div class="filters">
+    <select id="course" aria-label="选择课程">${courseOptions(ctx.courses)}</select>
+    <select id="quiz" aria-label="选择测验"></select>
+    <a id="grading" hidden>批改答卷</a></div><div id="report"></div>`
+  const course=$('#course'),select=$('#quiz')
+  if(ctx.courses.some(c=>c.id===courseFromUrl()))course.value=String(courseFromUrl())
+  function setQuiz(id) {
+    const quizzes=ctx.quizzes.filter(q=>String(q.courseId)===course.value)
+    select.disabled=!quizzes.length
+    select.innerHTML=quizzes.map(q=>`<option value="${q.id}">${esc(q.title)} #${q.id}</option>`).join('')||
+      '<option value="">暂无已发布测验</option>'
+    if(quizzes.some(q=>q.id===id))select.value=String(id)
+    return render()
+  }
+  course.onchange=()=>setQuiz()
   select.onchange=render
   async function render(){
     const seq=++version
@@ -88,22 +186,36 @@ async function teacher(ctx) {
     $('dialog').close()
     $('article').replaceChildren()
     const root=$('#report')
-    const path='/quizzes/'+select.value+'/grades'
+    const path=select.value?'/quizzes/'+select.value+'/grades':'/courses/'+course.value+'/learning'
+    syncCourse(course.value,select.value)
+    const link=$('#grading')
+    link.hidden=!select.value
+    link.href=courseLink('/quizzes/grading.html',course.value)+'&quizId='+select.value
+    link.textContent='批改答卷'
     root.textContent='正在汇总…'
     message.textContent=''
     try {
       const r=await request(path)
       if(seq!==version)return
-      grades=r.grades
+      grades=r.grades||[]
       const rows=r.students.flatMap(s=>{
         const attempts=grades.filter(g=>g.studentId===s.id)
         const work=r.homework.filter(h=>h.studentId===s.id).map(h=>
           esc(h.title)+' · '+(h.submissionId==null?'缺交':(h.score??'待批')+' / '+h.maxScore)).join('<br>')||'暂无作业'
         const who=esc(s.displayName)+' #'+s.id
+        if(!r.quiz)return [[who,work]]
         return attempts.length?attempts.map(g=>[who,work,'#'+g.attemptId,
           g.items.map(i=>'第'+i.positionNo+'题 '+(i.score??'待批')).join(' · '),score(g),detail(g)]):
           [[who,work,'缺交','—','—','—']]
       })
+      if(!r.quiz) {
+        root.innerHTML=chapterChart(r)+`<section><h2>作业情况</h2>${rows.length?table(['学生','作业'],rows):'暂无在课学生'}</section>`
+        return
+      }
+      if(r.pending){
+        link.href+='&status=pending'
+        link.textContent='查看待批答卷（'+r.pending+'）'
+      } else link.textContent='查看答卷'
       const blocked=!r.gradingComplete
       const hint=!grades.length?'暂无在课学生的答卷':r.pending?'全部批完后可发布':
         '还有退课学生的答卷未批完，请到阅卷页完成批改。'
@@ -115,9 +227,9 @@ async function teacher(ctx) {
         ${table(['学生','作业','答卷','逐题得分','测验总分','操作'],rows)}</section>
         <section><h2>测验得分</h2>${grades.map(g=>g.totalScore==null?'':bar(g.displayName+' #'+g.attemptId,g.totalScore,
           Number(g.items.reduce((sum,i)=>sum+i.points,0).toFixed(2)))).join('')||'暂无已批答卷'}</section>
-        <section><h2>章节完成人数</h2>${r.chapters.map(c=>bar(c.title,c.completed,r.students.length)).join('')||'暂无章节'}</section>`
+        ${chapterChart(r)}`
       $('#publish').onclick=async e=>{
-        if(!confirm('确认发布「'+r.quiz.title+'」的成绩？发布后学生可查看本人得分。'))return
+        if(!confirm('确认发布「'+r.quiz.title+'」的成绩？发布后不能再作答或改分，学生可查看本人成绩及客观错题的正确答案。'))return
         e.target.disabled=true
         try{
           await request(path+'/publish',{method:'POST',headers:{'X-CSRF-Token':ctx.csrfToken}})
@@ -137,12 +249,13 @@ async function teacher(ctx) {
       }
     }catch(err){if(seq===version)root.textContent=err.message}
   }
-  await render()
+  await setQuiz(Number(query.get('quizId')))
 }
 
 $('#reload').onclick=()=>location.reload()
 try{
   session=await request('/auth/session')
+  renderNav('grades',session?.account)
   if(!session) throw Error('请先登录，再刷新成绩页面。')
   const ctx=await request('/grades/context')
   if(ctx.user.id!==session.account.id) resetSession()
@@ -150,13 +263,13 @@ try{
 }catch(err){message.textContent=err.message}
 
 async function renderAccount(ctx){
-  $('#identity').textContent=ctx.user.displayName
+  renderNav('grades',session.account)
   message.textContent=''
   if(ctx.user.role==='STUDENT'){
     const rows=await request('/me/grades')
     if(reloading)return
     grades=rows
-    student()
+    student(ctx)
   }
   else if(ctx.user.role==='TEACHER')await teacher({...ctx,csrfToken:session.csrfToken})
   else message.textContent='请使用学生或教师账号查看成绩。'

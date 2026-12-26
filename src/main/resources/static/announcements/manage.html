@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
   <title>公告管理 · SPM 在线学习</title>
   <link rel="stylesheet" href="/announcements/style.css">
+  <link rel="stylesheet" href="/site/navigation.css">
   <script type="module" src="/announcements/manage.js"></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
     <section id="auth-gate" class="panel gate" hidden>
       <div class="gate-icon" aria-hidden="true">!</div>
       <h1 id="gate-title">教师登录后管理公告</h1>
-      <p id="gate-message">公告管理使用真实登录会话和课程成员权限，未登录、学生或非本课程教师不能发布公告。</p>
+      <p id="gate-message">请使用本课程的教师或管理员账号登录。</p>
       <div class="gate-actions">
         <a class="button button-primary" href="/accounts/index.html">前往账号与个人中心</a>
         <a class="button" href="/announcements/index.html">返回课程首页</a>
@@ -27,9 +28,8 @@
     <div id="manage-app" hidden>
       <div class="page-heading">
         <div>
-          <p class="eyebrow">TEACHER WORKSPACE</p>
           <h1>公告管理</h1>
-          <p>发布、修改或删除本课程公告。操作提交后会通过真实数据库保存，并向已打开的首页实时同步。</p>
+          <p>发布、修改或删除公告后，课程首页会自动更新。</p>
         </div>
         <div class="heading-actions">
           <label for="manage-course" class="help-text">当前课程</label>
@@ -42,7 +42,6 @@
 
       <div class="management-grid">
         <section class="panel" aria-labelledby="form-title">
-          <p class="eyebrow">EDITOR</p>
           <h2 id="form-title">发布新公告</h2>
           <p class="help-text">标题最多 160 个字符，正文最多 10000 个字符。</p>
           <form id="announcement-form" class="form-grid" novalidate>
@@ -65,9 +64,8 @@
         <section class="panel" aria-labelledby="managed-heading">
           <div class="panel-header">
             <div>
-              <p class="eyebrow">COURSE ANNOUNCEMENTS</p>
               <h2 id="managed-heading">本课程公告</h2>
-              <p>包含已发布与已下线公告；已下线公告不能再次编辑。</p>
+              <p>包含已发布与已下线公告。已下线公告不能再次编辑。</p>
             </div>
             <span id="managed-count" class="count-pill">0 条</span>
           </div>
@@ -81,7 +79,6 @@
 
   <dialog id="delete-dialog" aria-labelledby="delete-title">
     <div class="dialog-card">
-      <p class="eyebrow">DELETE ANNOUNCEMENT</p>
       <h2 id="delete-title">删除这条公告？</h2>
       <p id="delete-message" class="help-text"></p>
       <div class="dialog-actions">

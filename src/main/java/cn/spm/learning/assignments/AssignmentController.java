@@ -1,5 +1,7 @@
 package cn.spm.learning.assignments;
 
+import cn.spm.learning.files.Responses;
+import cn.spm.learning.files.StoredFileInfo;
 import cn.spm.learning.common.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -69,6 +71,12 @@ class AssignmentController {
                                                  @RequestHeader(value = "X-CSRF-Token", required = false) String csrf,
                                                  @RequestPart("file") MultipartFile file) {
         return ApiResponse.ok(service.uploadAttachment(courseId, file, access.requireWriteActor(csrf)));
+    }
+
+    @PostMapping(value = "/api/v1/files", params = "purpose=ASSIGNMENT", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ApiResponse<StoredFileInfo> attachment(@org.springframework.web.bind.annotation.RequestParam long courseId,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String csrf, @RequestPart("file") MultipartFile file) {
+        return uploadAttachment(courseId, csrf, file);
     }
 
     /** 下载作业附件。 */

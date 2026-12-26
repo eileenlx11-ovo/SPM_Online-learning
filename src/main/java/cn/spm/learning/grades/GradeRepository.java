@@ -1,5 +1,8 @@
 package cn.spm.learning.grades;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
@@ -9,12 +12,15 @@ import java.util.*;
 @Repository
 class GradeRepository {
     private final JdbcClient db;
-    GradeRepository(JdbcClient db) { this.db = db; }
+    private final ObjectMapper json;
+    GradeRepository(JdbcClient db, ObjectMapper json) { this.db = db; this.json = json; }
 
     record User(long id, String displayName, String role) {}
-    record Quiz(long id, String title, long courseId, String courseTitle, Instant publishedAt) {}
+    record Course(long id, String title, String status) {}
+    record Mistake(int positionNo, String answerText, String correctAnswer, List<String> options) {}
+    record Quiz(long id, String title, long courseId, String courseTitle, Instant publishedAt, long submittedCount, long pendingCount) {}
     record Item(int positionNo, String type, String content, BigDecimal points, BigDecimal score, String feedback) {}
-    record Grade(long attemptId, long quizId, String title, String courseTitle, long studentId,
+    record Grade(long attemptId, long quizId, String title, long courseId, String courseTitle, long studentId,
                  String displayName, int attemptNo, Instant submittedAt, Instant publishedAt,
                  List<Item> items, BigDecimal totalScore) {}
     record Homework(long studentId, long assignmentId, String title, Long submissionId,
@@ -26,8 +32,17 @@ class GradeRepository {
                 .param(id).query(User.class).optional();
     }
 
+    List<Course> courses(long user) {
+        return db.sql("""
+                SELECT c.id,c.title,c.status FROM courses c JOIN course_members m ON m.course_id=c.id
+                WHERE m.user_id=? ORDER BY c.status,c.id DESC
+                """).param(user).query(Course.class).list();
+    }
+
     private static final String QUIZZES = """
-            SELECT q.id,q.title,q.course_id,c.title AS course_title,p.published_at
+            SELECT q.id,q.title,q.course_id,c.title AS course_title,p.published_at,
+              (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id=q.id AND a.status<>'DRAFT') AS submitted_count,
+              (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id=q.id AND a.status='SUBMITTED') AS pending_count
             FROM quizzes q JOIN courses c ON c.id=q.course_id
             JOIN course_members m ON m.course_id=c.id
             LEFT JOIN grade_publications p ON p.quiz_id=q.id
@@ -92,6 +107,29 @@ class GradeRepository {
                 """).param(course).query(Chapter.class).list();
     }
 
+    // 仅在确认本人这次成绩可见后读取试卷快照。错题本按题号合并，不能用来还原某一次作答。
+    List<Mistake> mistakes(long student, long attempt) {
+        return db.sql("""
+                SELECT t.position_no,s.answer_text,t.correct_answer,t.options_json
+                FROM attempts a JOIN answers s ON s.attempt_id=a.id
+                JOIN quiz_questions t ON t.quiz_id=a.quiz_id AND t.question_id=s.question_id
+                JOIN grade_publications p ON p.quiz_id=a.quiz_id AND a.graded_at<=p.published_at
+                WHERE a.student_id=? AND a.id=? AND a.status='GRADED' AND s.score<t.points
+                    AND t.type IN ('SINGLE','TRUE_FALSE')
+                ORDER BY t.position_no
+                """).params(student,attempt).query((rs,row) -> new Mistake(rs.getInt("position_no"),
+                rs.getString("answer_text"),rs.getString("correct_answer"),options(rs.getString("options_json")))).list();
+    }
+
+    private List<String> options(String text) {
+        if (text == null) return List.of();
+        try {
+            return json.readValue(text, new TypeReference<List<String>>() {});
+        } catch (JsonProcessingException invalid) {
+            throw new IllegalStateException("试卷选项格式错误",invalid);
+        }
+    }
+
     // 从试卷快照出发左连接每题，缺答与未批都保留 null。按答卷编号分组，避免多次作答串分。
     List<Grade> grades(long user, Long quiz, Long attempt) {
         String filter = quiz == null
@@ -99,7 +137,7 @@ class GradeRepository {
                 : " AND q.id=:quiz";
         if (attempt != null) filter += " AND a.id=:attempt";
         var sql = db.sql("""
-                SELECT a.id,a.quiz_id,q.title,c.title AS course_title,a.student_id,u.display_name,
+                SELECT a.id,a.quiz_id,q.title,q.course_id,c.title AS course_title,a.student_id,u.display_name,
                        a.attempt_no,a.submitted_at,p.published_at,a.status,
                        t.position_no,t.type,t.content,t.points,s.score,s.feedback
                 FROM attempts a JOIN users u ON u.id=a.student_id AND u.role='STUDENT'
@@ -120,7 +158,7 @@ class GradeRepository {
                 long id = rs.getLong("id");
                 var items = new ArrayList<Item>();
                 var grade = new Grade(id,rs.getLong("quiz_id"),rs.getString("title"),
-                        rs.getString("course_title"),rs.getLong("student_id"),rs.getString("display_name"),
+                        rs.getLong("course_id"),rs.getString("course_title"),rs.getLong("student_id"),rs.getString("display_name"),
                         rs.getInt("attempt_no"),rs.getTimestamp("submitted_at").toInstant(),
                         rs.getTimestamp("published_at")==null ? null : rs.getTimestamp("published_at").toInstant(),
                         items,null);
@@ -133,7 +171,7 @@ class GradeRepository {
                     more = rs.next();
                 } while (more && rs.getLong("id")==id);
                 if (complete && !items.isEmpty() && items.stream().allMatch(i -> i.score()!=null)) {
-                    grade = new Grade(id,grade.quizId(),grade.title(),grade.courseTitle(),grade.studentId(),
+                    grade = new Grade(id,grade.quizId(),grade.title(),grade.courseId(),grade.courseTitle(),grade.studentId(),
                             grade.displayName(),grade.attemptNo(),grade.submittedAt(),grade.publishedAt(),items,
                             items.stream().map(Item::score).reduce(BigDecimal.ZERO,BigDecimal::add));
                 }

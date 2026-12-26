@@ -104,37 +104,6 @@ class AccountRepository {
                 .params(id, version).query(String.class).optional().orElseThrow(AccountException::unauthenticated);
     }
 
-    Optional<StoredFile> findFile(long fileId) {
-        return db.sql("SELECT id, original_name, content_type, size_bytes FROM stored_files WHERE id = ?")
-                .params(fileId)
-                .query((rs, row) -> new StoredFile(
-                        rs.getLong("id"), rs.getString("original_name"),
-                        rs.getString("content_type"), rs.getLong("size_bytes")))
-                .optional();
-    }
-
-    long insertAvatarFile(long userId, String originalName, String contentType,
-                          long sizeBytes, String storageKey) {
-        db.sql("""
-                        INSERT INTO stored_files (uploaded_by, original_name, storage_key, content_type, size_bytes)
-                        VALUES (?, ?, ?, ?, ?)
-                        """)
-                .params(userId, originalName, storageKey, contentType, sizeBytes)
-                .update();
-        return db.sql("SELECT id FROM stored_files WHERE storage_key = ?")
-                .params(storageKey)
-                .query(Long.class)
-                .single();
-    }
-
-    Optional<AvatarBlob> findAvatar(long fileId) {
-        return db.sql("SELECT storage_key, content_type FROM stored_files WHERE id = ?")
-                .params(fileId)
-                .query((rs, row) -> new AvatarBlob(
-                        rs.getString("storage_key"), rs.getString("content_type")))
-                .optional();
-    }
-
     private static AccountView mapAccount(ResultSet rs, int row) throws SQLException {
         long id = rs.getLong("id");
         String loginName = rs.getString("login_name");
@@ -150,9 +119,4 @@ class AccountRepository {
     record StoredCredential(long id, String passwordHash, long sessionVersion, String status) {
     }
 
-    record StoredFile(long id, String originalName, String contentType, long sizeBytes) {
-    }
-
-    record AvatarBlob(String storageKey, String contentType) {
-    }
 }

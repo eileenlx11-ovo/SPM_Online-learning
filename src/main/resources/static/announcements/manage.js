@@ -88,7 +88,7 @@ function renderList() {
   $("managed-count").textContent = `${state.items.length} 条`;
   if (!state.items.length) {
     const empty = node("div", "empty-state");
-    empty.append(node("strong", "", "本课程还没有公告"), node("span", "", "使用左侧表单发布第一条公告。"));
+    empty.append(node("strong", "", "本课程还没有公告"), node("span", "", "填写标题和正文即可发布第一条公告。"));
     host.append(empty);
     return;
   }
@@ -269,15 +269,15 @@ async function initialize() {
   }
   renderShell({ active: "manage", courseId: state.courseId, session: state.session });
   if (!state.session) {
-    showGate("教师登录后管理公告", "公告管理使用真实登录会话和课程成员权限，未登录不能发布、修改或删除公告。");
+    showGate("教师登录后管理公告", "请使用本课程的教师或管理员账号登录。");
     return;
   }
   if (!["TEACHER", "ADMIN"].includes(state.session.account.role)) {
-    showGate("当前账号没有公告管理权限", "学生账号只能查看公告；请使用本课程教师或管理员账号进入。");
+    showGate("当前账号没有公告管理权限", "学生账号只能查看公告。请使用本课程教师或管理员账号进入。");
     return;
   }
   try {
-    state.courses = await api("/courses");
+    state.courses = await api(state.session.account.role === "TEACHER" ? "/me/courses" : "/courses");
   } catch (error) {
     showPageNotice(error.message || "课程目录读取失败", "error");
     return;

@@ -1,3 +1,4 @@
+import { renderNav } from "/site/navigation.js";
 const API_ROOT = "/api/v1";
 const STORAGE_KEY = "spm.courseId";
 
@@ -11,16 +12,18 @@ export class ApiError extends Error {
 }
 
 export async function api(path, options = {}) {
-  const { method = "GET", body, csrf, signal } = options;
+  const { method = "GET", body, csrf, signal, keepalive = false } = options;
+  const multipart = body instanceof FormData;
   const headers = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined && !multipart) headers["Content-Type"] = "application/json";
   if (csrf) headers["X-CSRF-Token"] = csrf;
   let response;
   try {
     response = await fetch(API_ROOT + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || multipart ? body : JSON.stringify(body),
+      keepalive,
       credentials: "same-origin",
       cache: "no-store",
       signal
@@ -133,60 +136,8 @@ export function toast(message, kind = "info") {
 }
 
 export function renderShell({ active = "home", courseId = 1001, session = null } = {}) {
-  const header = document.getElementById("site-header");
+  renderNav(active, session?.account, courseId);
   const footer = document.getElementById("site-footer");
-  const account = session?.account || null;
-  const role = account?.role || "";
-
-  if (header) {
-    header.className = "site-header";
-    header.replaceChildren();
-    const wrap = node("div", "shell nav-shell");
-    const brand = node("a", "brand");
-    brand.href = courseUrl("index.html", courseId);
-    brand.setAttribute("aria-label", "SPM 在线学习首页");
-    brand.innerHTML = `<svg viewBox="0 0 40 38" width="38" height="38" aria-hidden="true"><path fill="#196f67" d="M1 7l16 6v22L1 28zM39 7l-16 6v22l16-7z"/><path fill="#e99741" d="M5 4l15-4 15 4-15 6z"/></svg>`;
-    const brandText = node("span", "brand-text");
-    brandText.append(node("strong", "", "SPM"), document.createTextNode(" 在线学习"));
-    brand.append(brandText);
-
-    const nav = node("nav", "main-nav");
-    nav.setAttribute("aria-label", "公共导航");
-    const navItems = [
-      ["home", "课程首页", courseUrl("index.html", courseId)],
-      ["help", "帮助中心", courseUrl("help.html", courseId)]
-    ];
-    if (role === "TEACHER" || role === "ADMIN") {
-      navItems.push(["manage", "公告管理", courseUrl("manage.html", courseId)]);
-    }
-    if (role === "ADMIN") {
-      navItems.push(["admin", "异常公告", courseUrl("admin.html", courseId)]);
-    }
-    for (const [key, label, href] of navItems) {
-      const item = node("a", active === key ? "active" : "", label);
-      item.href = href;
-      if (active === key) item.setAttribute("aria-current", "page");
-      nav.append(item);
-    }
-
-    const sessionBox = node("div", "session-box");
-    if (account) {
-      const chip = node("a", "account-chip");
-      chip.href = "/accounts/index.html";
-      chip.append(node("span", "avatar", (account.displayName || "用").slice(0, 1)));
-      const details = node("span", "account-details");
-      details.append(node("strong", "", account.displayName || "当前用户"), node("small", "", roleLabel(role)));
-      chip.append(details);
-      sessionBox.append(chip);
-    } else {
-      const login = node("a", "button button-small button-outline", "登录 / 账号");
-      login.href = "/accounts/index.html";
-      sessionBox.append(login);
-    }
-    wrap.append(brand, nav, sessionBox);
-    header.append(wrap);
-  }
-
   if (footer) {
     footer.className = "site-footer";
     footer.replaceChildren();
@@ -197,22 +148,15 @@ export function renderShell({ active = "home", courseId = 1001, session = null }
     const items = [
       ["帮助中心", courseUrl("help.html", courseId)],
       ["常见问题", courseUrl("help.html", courseId, "faq")],
-      ["关于我们", courseUrl("help.html", courseId, "about")],
-      ["开发约定", "https://github.com/eileenlx11-ovo/SPM_Online-learning/blob/main/docs/standards.md"],
-      ["验收清单", "https://github.com/eileenlx11-ovo/SPM_Online-learning#逐项验收"]
+      ["关于我们", courseUrl("help.html", courseId, "about")]
     ];
     for (const [label, href] of items) {
       const link = node("a", "", label);
       link.href = href;
-      if (href.startsWith("http")) {
-        link.target = "_blank";
-        link.rel = "noopener";
-      }
       links.append(link);
     }
     wrap.append(identity, links);
-    const bottom = node("div", "shell footer-bottom", `SPM 在线学习 · 课程 ${courseId}`);
-    footer.append(wrap, bottom);
+    footer.append(wrap);
   }
 }
 
@@ -220,4 +164,11 @@ export function closeOnBackdrop(dialog) {
   dialog.addEventListener("click", event => {
     if (event.target === dialog) dialog.close();
   });
+}
+
+// 公告维护页不能沿用另一标签页退出前的教师身份。
+if (location.pathname.startsWith('/announcements/')) {
+  const reset = () => { document.body.hidden = true; location.reload(); };
+  if (typeof BroadcastChannel === 'function') new BroadcastChannel('spm-session').onmessage = reset;
+  window.addEventListener('pageshow', e => { if (e.persisted) reset(); });
 }

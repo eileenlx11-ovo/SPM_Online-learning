@@ -1,3 +1,4 @@
+import { renderNav, courseFromUrl, setCourse } from "/site/navigation.js";
 // 作业与批改模块的公共请求封装：统一前缀、同源登录会话与 CSRF 令牌，并把错误整理成可读提示。
 
 export class ApiError extends Error {
@@ -50,13 +51,38 @@ export async function logout() {
   csrfToken = "";
 }
 
-export function bindCourse(input) {
-  const fromUrl = new URLSearchParams(location.search).get("courseId");
-  if (fromUrl !== null) input.value = /^[1-9]\d*$/.test(fromUrl) ? fromUrl : "";
-  return () => {
-    const id = Number(input.value);
-    return Number.isSafeInteger(id) && id > 0 ? id : null;
-  };
+export function bindCourse(select) {
+  const current = () => Number(select.value) || null;
+  select.addEventListener('change', () => {
+    setCourse(current());
+    renderNav('assignments',currentAccount,current());
+  });
+  return current;
+}
+
+export async function loadCourses(select, role) {
+  const account = currentAccount;
+  const token = csrfToken;
+  renderNav('assignments',account);
+  select.replaceChildren();
+  select.disabled = true;
+  if (!account) throw new Error("请先登录后查看作业。");
+  if (account.role !== role) throw new Error(role === 'TEACHER' ? "请切换到任课教师账号。" : "请切换到学生账号。");
+  const courses = await api('/api/v1/me/courses');
+  if (token !== csrfToken) return false;
+  if (!courses.length) throw new Error("你还没有加入开课中的课程。");
+  const id = courseFromUrl();
+  select.replaceChildren(...courses.map(c => new Option(c.title,c.id)));
+  select.disabled = false;
+  if (id && !courses.some(c => c.id === id)) {
+    select.prepend(new Option('请选择已加入的课程','',true,true));
+    select.options[0].disabled = true;
+    throw new Error('你没有加入这门课，请切换课程。');
+  }
+  select.value = String(id || courses[0].id);
+  setCourse(select.value);
+  renderNav('assignments',account,select.value);
+  return true;
 }
 
 export function getAccount() {

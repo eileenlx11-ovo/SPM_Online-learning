@@ -4,26 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>组卷与发布 · 出卷与阅卷 · SPM 在线学习</title>
-  <link rel="stylesheet" href="styles.css?v=20261220b">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/site/question.css">
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
 </head>
 <body>
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="index.html">
-      <span class="brand-mark" aria-hidden="true">SPM</span>
-      <span class="brand-text"><strong>出卷与阅卷</strong><small>SPM 在线学习 · 教师工作台</small></span>
-    </a>
+<header id="site-header"></header>
+<div class="quiz-tabs">
     <nav id="page-nav" class="main-nav" aria-label="教师功能导航" hidden>
       <a href="index.html">题库管理</a>
       <a href="compose.html" class="active">组卷与发布</a>
       <a href="grading.html">批改简答</a>
     </nav>
-    <div class="topbar-right">
-      <div id="who" class="user-chip" hidden></div>
-      <a class="ghost-link" href="/">返回工作台</a>
-    </div>
-  </div>
-</header>
+</div>
 
 <main class="wrap">
   <div id="message" class="notice" hidden></div>
@@ -50,8 +44,8 @@
     </div>
 
     <div class="section-title">
-      <h2>新建测验</h2>
-      <p class="page-sub">左侧从题库勾选题目并设置每题分值，右侧填写试卷信息、预览总分并保存。</p>
+      <h2 id="builder-title">新建测验</h2>
+      <p class="page-sub">从题库选择题目并设置分值，保存草稿后可按学生视角预览。</p>
     </div>
 
     <div class="builder">
@@ -103,7 +97,7 @@
               <input id="quiz-attempts" type="number" min="1" step="1" value="1">
             </label>
           </div>
-          <p class="field-hint">限交次数用于防作弊：达到次数上限后，学生不能再提交新的答卷。</p>
+          <p class="field-hint">达到次数上限后，学生不能再提交新的答卷。</p>
           <label class="field">作答要求
             <textarea id="quiz-requirements" rows="2" placeholder="作答说明（可选）"></textarea>
           </label>
@@ -120,13 +114,31 @@
             <em>分</em>
           </div>
           <button type="submit" class="btn-primary btn-block" id="quiz-submit">保存为草稿</button>
-          <p class="field-hint center">保存后为草稿状态，仅教师可见；确认无误后在测验列表中发布。</p>
+          <button type="button" id="cancel-edit" class="btn-ghost btn-block" hidden>取消修改</button>
+          <p class="field-hint center" id="draft-hint">草稿仅教师可见。</p>
         </form>
       </div>
     </div>
   </section>
 </main>
 
-<script type="module" src="compose.js?v=20261223a"></script>
+<dialog class="modal" id="preview" aria-labelledby="preview-title">
+  <div class="modal-head">
+    <div><h2 id="preview-title"></h2>
+      <p class="page-sub" id="preview-meta"></p></div>
+    <button type="button" class="btn-secondary btn-sm" id="close-preview">关闭</button>
+  </div>
+  <p class="preview-note">草稿预览 · 试答不会保存，也不占用作答次数。</p>
+  <div class="modal-body">
+    <p id="preview-requirements"></p>
+    <div id="preview-questions"></div>
+  </div>
+  <p id="preview-error" role="alert" hidden></p>
+  <div class="modal-foot">
+    <button type="button" class="btn-secondary" id="edit-preview">修改草稿</button>
+    <button type="button" class="btn-primary" id="publish-preview">发布测验</button>
+  </div>
+</dialog>
+<script type="module" src="compose.js"></script>
 </body>
 </html>

@@ -1,11 +1,5 @@
 // 作业与批改页面的登录区：使用 B 的账号会话（/auth/login、/auth/logout、/auth/session）。
-import { loadSession, login, logout, getAccount, esc, explainError } from "/assignments/api.js";
-
-const ROLE_LABELS = { ADMIN: "管理员", TEACHER: "教师", STUDENT: "学生" };
-
-export function roleLabel(role) {
-  return ROLE_LABELS[role] || role || "访客";
-}
+import { loadSession, login, logout, getAccount, explainError } from "/assignments/api.js";
 
 /**
  * 在页面右上角渲染当前登录账号与登录/退出入口。
@@ -29,14 +23,13 @@ export async function initAuthUI(container, onChange) {
   dialog.innerHTML = `
     <form class="dialog-body" id="loginForm" method="dialog" novalidate>
       <h3 id="loginTitle">登录</h3>
-      <p class="dialog-meta">使用账号与密码登录；学生端需要学生账号，教师端需要教师账号。</p>
+      <p class="dialog-meta">使用已审核的学号或工号登录。</p>
       <label class="field">账号
-        <input id="loginName" type="text" autocomplete="username" maxlength="64" required>
+        <input id="loginName" type="text" autocomplete="username" maxlength="80" required>
       </label>
       <label class="field">密码
         <input id="loginPassword" type="password" autocomplete="current-password" maxlength="128" required>
       </label>
-      <p class="dialog-meta">本机首次使用：先在“本地联调”页初始化管理员，再到“账号与个人中心”页重置样例账号（demo-teacher、demo-a、demo-b）的密码后登录。</p>
       <span id="loginMessage" class="message" role="status" aria-live="polite"></span>
       <div class="actions" style="margin-top:4px">
         <button type="submit" class="btn primary" id="loginSubmit">登录</button>
@@ -57,7 +50,7 @@ export async function initAuthUI(container, onChange) {
   function render() {
     const account = getAccount();
     if (account) {
-      textEl.innerHTML = `当前登录：<strong>${esc(account.displayName)}</strong>（${esc(roleLabel(account.role))} · ${esc(account.loginName)}）`;
+      textEl.textContent = "";
       loginButton.textContent = "切换账号";
     } else {
       textEl.textContent = "当前未登录（访客）";

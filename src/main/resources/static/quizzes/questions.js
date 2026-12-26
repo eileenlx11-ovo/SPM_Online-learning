@@ -1,7 +1,7 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, difficultyLabel, difficultyClass,
-  numberOrNull, requireTeacher, loadTeacherCourses, loadChapters, chapterTitle, stripOptionPrefix
-} from './common.js?v=20261223a';
+  numberOrNull, requireTeacher, selectCourse, loadTeacherCourses, loadChapters, chapterTitle, stripOptionPrefix
+} from './common.js';
 
 let courseVersion = 0;
 const state = {
@@ -26,6 +26,7 @@ function initCourses(courses) {
   const param = Number(new URLSearchParams(location.search).get('courseId'));
   const target = courses.find(course => course.id === param) || courses[0];
   state.courseId = target.id;
+  selectCourse(state.courseId);
   select.value = String(target.id);
   return true;
 }
@@ -370,6 +371,7 @@ async function onCourseChange() {
   if (!courseId) return;
   const version = ++courseVersion;
   state.courseId = courseId;
+  selectCourse(state.courseId);
   state.chapters = [];
   state.questions = [];
   $('#question-dialog').close();

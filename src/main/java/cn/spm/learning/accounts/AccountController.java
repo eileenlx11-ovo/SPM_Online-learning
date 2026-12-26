@@ -1,6 +1,7 @@
 package cn.spm.learning.accounts;
 
 import cn.spm.learning.common.ApiResponse;
+import cn.spm.learning.files.StoredFileInfo;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +55,14 @@ class AccountController {
     ApiResponse<AccountView> uploadAvatar(@RequestParam("file") MultipartFile file,
                                           @RequestHeader(value = "X-CSRF-Token", required = false) String token)
             throws IOException {
+        auth.requireCsrf(token);
+        service.updateAvatar(currentUser.requireId(), file);
+        return ApiResponse.ok(service.me());
+    }
+
+    @PostMapping(value = "/api/v1/files", params = "purpose=AVATAR", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ApiResponse<StoredFileInfo> avatarFile(@RequestParam("file") MultipartFile file,
+            @RequestHeader(value = "X-CSRF-Token", required = false) String token) throws IOException {
         auth.requireCsrf(token);
         return ApiResponse.ok(service.updateAvatar(currentUser.requireId(), file));
     }

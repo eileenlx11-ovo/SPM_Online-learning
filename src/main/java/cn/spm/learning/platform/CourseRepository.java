@@ -24,6 +24,14 @@ class CourseRepository {
                 .param(status.name()).query(Summary.class).list();
     }
 
+    List<Summary> mine(long userId) {
+        return db.sql("""
+                SELECT c.id,c.title,c.description,c.status FROM courses c
+                JOIN course_members cm ON cm.course_id=c.id
+                WHERE cm.user_id=? AND c.status='ACTIVE' ORDER BY c.id DESC
+                """).param(userId).query(Summary.class).list();
+    }
+
     Summary find(long id, boolean activeOnly) {
         return db.sql("SELECT id,title,description,status FROM courses WHERE id=?" +
                         (activeOnly ? " AND status='ACTIVE'" : ""))

@@ -39,6 +39,16 @@ class QuizService {
 
     @Transactional
     QuizView create(long courseId, QuizCreateRequest request, String csrfToken) {
+        return save(courseId, null, 0, request, csrfToken);
+    }
+
+    @Transactional
+    QuizView update(long quizId, long revision, QuizCreateRequest request, String csrfToken) {
+        var row = quizzes.findById(quizId).orElseThrow(() -> QuizException.notFound("测验不存在"));
+        return save(row.courseId(), quizId, revision, request, csrfToken);
+    }
+
+    private QuizView save(long courseId, Long draftId, long revision, QuizCreateRequest request, String csrfToken) {
         long teacherId = identity.requireTeacher(courseId);
         identity.requireCsrf(csrfToken);
         if (request == null) {
@@ -97,13 +107,20 @@ class QuizService {
                     question.optionsJson(), question.correctAnswer(), points));
         }
 
-        long quizId = quizzes.insert(courseId, request.chapterId(), teacherId, title, requirements, maxAttempts);
+        long quizId;
+        if (draftId == null) {
+            quizId = quizzes.insert(courseId, request.chapterId(), teacherId, title, requirements, maxAttempts);
+        } else {
+            quizId = draftId;
+            quizzes.replaceDraft(quizId, revision, request.chapterId(), title, requirements, maxAttempts);
+        }
         for (QuizRepository.QuestionRow row : snapshot) {
             quizzes.insertQuestion(quizId, row.questionId(), courseId, row.positionNo(), row.points(),
                     row.type(), row.knowledgePoint(), row.difficulty(), row.content(),
                     row.optionsJson(), row.correctAnswer());
         }
-        audit.record(teacherId, AuditLog.Action.CREATE, AuditLog.Target.QUIZ, quizId, true);
+        audit.record(teacherId, draftId == null ? AuditLog.Action.CREATE : AuditLog.Action.UPDATE,
+                AuditLog.Target.QUIZ, quizId, true);
         return view(quizzes.findById(quizId).orElseThrow());
     }
 
@@ -121,13 +138,13 @@ class QuizService {
     }
 
     @Transactional
-    QuizView publish(long quizId, String csrfToken) {
+    QuizView publish(long quizId, long revision, String csrfToken) {
         QuizRepository.Row row = quizzes.findById(quizId)
                 .orElseThrow(() -> QuizException.notFound("测验不存在"));
         long teacherId = identity.requireTeacher(row.courseId());
         identity.requireCsrf(csrfToken);
-        if (!"DRAFT".equals(row.status())) {
-            throw QuizException.conflict("只有草稿测验可以发布");
+        if (!"DRAFT".equals(row.status()) || revision != row.revision()) {
+            throw QuizException.conflict("草稿已修改或已发布，请刷新后重新预览");
         }
         var snapshot = quizzes.findQuestions(quizId);
         if (snapshot.isEmpty()) {
@@ -139,8 +156,8 @@ class QuizService {
                 QuizValidation.singleAnswer(options(question.optionsJson()), question.correctAnswer());
             }
         }
-        if (quizzes.publish(quizId, Instant.now()) == 0) {
-            throw QuizException.conflict("只有草稿测验可以发布");
+        if (quizzes.publish(quizId, revision, Instant.now()) == 0) {
+            throw QuizException.conflict("草稿已修改或已发布，请刷新后重新预览");
         }
         audit.record(teacherId, AuditLog.Action.PUBLISH, AuditLog.Target.QUIZ, quizId, true);
         return view(quizzes.findById(quizId).orElseThrow());
@@ -170,7 +187,7 @@ class QuizService {
     private QuizView view(QuizRepository.Row row) {
         return new QuizView(row.id(), row.courseId(), row.chapterId(), row.title(), row.requirements(),
                 row.status(), row.maxAttempts(), row.publishedAt(),
-                quizzes.totalPoints(row.id()), quizzes.questionCount(row.id()));
+                row.totalPoints(), row.questionCount(), row.revision());
     }
 
     private List<String> options(String optionsJson) {

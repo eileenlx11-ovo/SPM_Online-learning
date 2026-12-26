@@ -31,7 +31,7 @@ public final class AttemptModels {
     public record AnswerInput(@Positive long questionId, @Size(max = 20000) String answerText) {}
     public record SaveAnswers(@NotEmpty List<@NotNull @Valid AnswerInput> answers) {}
     public record PracticeInput(@NotBlank @Size(max = 20000) String answerText) {}
-    public record WrongQuestion(long questionId, long attemptId, long quizId, String quizTitle,
+    public record WrongQuestion(long questionId, long attemptId, long quizId, long courseId, String quizTitle,
                                 String type, String content, List<String> options,
                                 BigDecimal points, String answerText, int practiceCount,
                                 Instant lastPracticedAt) {}

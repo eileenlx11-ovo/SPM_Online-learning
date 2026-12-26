@@ -37,6 +37,49 @@ class GradeTest {
     private String token() { return teacher.csrf(); }
 
     @Test
+    void reviewOnlyMyPublishedObjectiveMistakesFromTheOriginalPaper() throws Exception {
+        String path = MINE + "/5001/mistakes";
+        http.perform(get(path)).andExpect(status().isUnauthorized());
+        http.perform(get(path).session(session)).andExpect(status().isForbidden());
+        var a = admin.resetAndLogin(http,101,"demo-a").session();
+        var b = admin.resetAndLogin(http,102,"demo-b").session();
+        http.perform(get(path).session(b)).andExpect(status().isNotFound());
+        http.perform(get(MINE+"/5002/mistakes").session(b)).andExpect(jsonPath("$.data").isEmpty());
+        db.update("UPDATE questions SET correct_answer='FALSE' WHERE id=4002");
+        http.perform(get(path).session(a)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].positionNo").value(2))
+                .andExpect(jsonPath("$.data[0].answerText").value("FALSE"))
+                .andExpect(jsonPath("$.data[0].correctAnswer").value("TRUE"));
+        db.update("UPDATE answers SET answer_text='B',score=0 WHERE attempt_id=5001 AND question_id=4001");
+        http.perform(get(path).session(a)).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].options[0]").value("工作包"));
+        db.update("UPDATE answers SET score=NULL WHERE attempt_id=5001 AND question_id=4003");
+        http.perform(get(path).session(a)).andExpect(status().isNotFound());
+        db.update("UPDATE answers SET score=0 WHERE attempt_id=5001 AND question_id=4003");
+        db.update("DELETE FROM grade_publications WHERE quiz_id=3001");
+        http.perform(get(path).session(a)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void learningIsVisibleOnlyToCourseTeachersEvenWithoutQuizzes() throws Exception {
+        String path="/api/v1/courses/1002/learning";
+        http.perform(get("/api/v1/grades/context").session(session))
+                .andExpect(jsonPath("$.data.quizzes[0].submittedCount").value(2))
+                .andExpect(jsonPath("$.data.quizzes[0].pendingCount").value(0));
+        http.perform(get(path).session(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.students.length()").value(2))
+                .andExpect(jsonPath("$.data.chapters").isEmpty());
+        http.perform(get("/api/v1/courses/1001/learning").session(session))
+                .andExpect(jsonPath("$.data.chapters[0].completed").value(1))
+                .andExpect(jsonPath("$.data.homework[0].score").value(86));
+        http.perform(get(path).session(admin.resetAndLogin(http,101,"demo-a").session()))
+                .andExpect(status().isForbidden());
+        db.update("DELETE FROM course_members WHERE user_id=2 AND course_id=1002");
+        http.perform(get(path).session(session)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void personalFeedbackAndPermissions() throws Exception {
         session = admin.resetAndLogin(http,101,"demo-a").session();
         http.perform(get(MINE+"/5001").session(session)).andExpect(status().isOk())
@@ -124,11 +167,13 @@ class GradeTest {
                 .andExpect(status().isOk());
         session = admin.resetAndLogin(http,101,"demo-a").session();
         http.perform(get(MINE).session(session)).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].courseId").value(1001))
                 .andExpect(jsonPath("$.data[0].title").value("范围复习"))
                 .andExpect(jsonPath("$.data[0].totalScore").value(0))
                 .andExpect(jsonPath("$.data[1].title").value("工作分解结构"))
                 .andExpect(jsonPath("$.data[1].publishedAt").value("2026-01-13T10:00:00Z"));
         db.update("DELETE FROM course_members WHERE user_id=101 AND course_id=1001");
+        http.perform(get(MINE+"/5001/mistakes").session(session)).andExpect(status().isNotFound());
         http.perform(get(MINE).session(session)).andExpect(jsonPath("$.data").isEmpty());
     }
 

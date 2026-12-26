@@ -1,3 +1,6 @@
+spm:
+  pdfjs-version: "@pdfjs.version@"
+
 spring:
   application:
     name: spm-learning

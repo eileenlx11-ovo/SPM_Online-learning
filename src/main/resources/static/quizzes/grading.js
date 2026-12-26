@@ -1,9 +1,13 @@
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, statusLabel, statusClass,
-  formatPoints, formatDateTime, requireTeacher, loadTeacherCourses
-} from './common.js?v=20261223a';
+  formatPoints, formatDateTime, requireTeacher, selectCourse
+} from './common.js';
+
+import { pending, selectAttempts } from '/site/quiz-state.mjs';
 
 const state = {
+  quizzes: [],
+  published: false,
   courseId: null,
   quizId: null,
   attempts: [],
@@ -26,79 +30,47 @@ function initCourses(courses) {
     return false;
   }
   select.innerHTML = courses.map(course =>
-    `<option value="${course.id}">${esc(course.title)}</option>`).join('');
+    `<option value="${course.id}">${esc(course.title)}${course.status === 'ARCHIVED' ? '（已归档）' : ''}</option>`).join('');
   const param = Number(new URLSearchParams(location.search).get('courseId'));
   const target = courses.find(course => course.id === param) || courses[0];
   state.courseId = target.id;
+  selectCourse(state.courseId);
   select.value = String(target.id);
   return true;
 }
 
 /* ---------- 测验下拉与答卷列表 ---------- */
 
-async function loadQuizzes() {
-  if (!state.courseId) return;
-  const select = $('#grading-quiz-id');
-  const version = ++selectionVersion;
-  const previous = select.value;
-  state.quizId = null;
-  state.attempts = [];
-  select.innerHTML = '<option value="">正在加载测验…</option>';
-  renderStats();
-  renderAttempts();
-  renderDetailEmpty('正在加载测验…', '请稍候。');
-  let rows;
-  try {
-    rows = await api(`/courses/${state.courseId}/quizzes`);
-  } catch (error) {
-    if (version !== selectionVersion) return;
-    select.innerHTML = '<option value="">加载测验失败</option>';
-    renderDetailEmpty('无法加载测验', '请确认当前教师账号可以管理该课程，或稍后重试。');
-    showMessage('加载测验列表失败：' + error.message, true);
-    return;
-  }
-
-  if (version !== selectionVersion) return;
-  if (!rows.length) {
-    select.innerHTML = '<option value="">本课程暂无测验</option>';
-    renderDetailEmpty('暂无可批改的答卷', '本课程还没有测验，请先到「组卷与发布」创建并发布测验。');
-    return;
-  }
-
-  select.innerHTML = rows.map(quiz =>
-    `<option value="${quiz.id}">${esc(quiz.title)}（${statusLabel(quiz.status)} · ${formatPoints(quiz.totalPoints)} 分）</option>`).join('');
-
-  const requested = Number(new URLSearchParams(location.search).get('quizId'));
-  let target;
-  if (previous && rows.some(quiz => String(quiz.id) === previous)) {
-    target = Number(previous);
-  } else if (Number.isInteger(requested) && rows.some(quiz => quiz.id === requested)) {
-    target = requested;
-  } else {
-    // 默认优先选择已有学生答卷的已发布测验，避免教师打开页面只看到空列表
-    target = await findPublishedWithAttempts(rows, version);
-    if (version !== selectionVersion) return;
-    if (!target) {
-      const published = rows.find(quiz => quiz.status === 'PUBLISHED');
-      target = published ? published.id : rows[0].id;
-    }
-  }
-  select.value = String(target);
-  await loadAttempts();
+function syncLocation() {
+  const url = new URL(location.href);
+  const filter = $('#grading-filter').value;
+  if (state.quizId) url.searchParams.set('quizId', state.quizId);
+  else url.searchParams.delete('quizId');
+  if (filter === 'all') url.searchParams.delete('status');
+  else url.searchParams.set('status', filter);
+  history.replaceState(null, '', url);
+  const report = $('#grade-report');
+  report.hidden = !state.quizId;
+  report.href = `/grades/index.html?courseId=${state.courseId}&quizId=${state.quizId}`;
 }
 
-async function findPublishedWithAttempts(rows, version) {
-  for (const quiz of rows) {
-    if (version !== selectionVersion) return null;
-    if (quiz.status !== 'PUBLISHED') continue;
-    try {
-      const attempts = await api(`/quizzes/${quiz.id}/attempts`);
-      if (attempts.length) return quiz.id;
-    } catch {
-      // 单个测验查询失败不影响默认选择
-    }
-  }
-  return null;
+function renderQuizOptions() {
+  const rows = state.quizzes.filter(q => q.courseId === state.courseId);
+  $('#grading-quiz-id').innerHTML = rows.map(q => {
+    const status = q.publishedAt ? '已出分' : q.pendingCount ? '待批改 ' + q.pendingCount + ' 份' :
+        q.submittedCount ? '已批完' : '暂无答卷';
+    return `<option value="${q.id}">${esc(q.title)}（${status}）</option>`;
+  }).join('') || '<option value="">本课程暂无已发布测验</option>';
+  return rows;
+}
+
+async function loadQuizzes() {
+  const rows = renderQuizOptions();
+  const requested = Number(new URLSearchParams(location.search).get('quizId'));
+  const target = rows.find(q => q.id === requested) ?? rows.find(q => q.pendingCount > 0)
+    ?? rows.find(q => q.submittedCount > 0) ?? rows[0];
+  $('#grading-quiz-id').value = target?.id ?? '';
+  await loadAttempts();
 }
 
 async function loadAttempts() {
@@ -108,6 +80,8 @@ async function loadAttempts() {
   const list = $('#grading-list');
   state.quizId = Number.isInteger(quizId) && quizId > 0 ? quizId : null;
 
+  state.published = Boolean(state.quizzes.find(q => q.id === state.quizId)?.publishedAt);
+  syncLocation();
   if (!state.quizId) {
     state.attempts = [];
     renderStats();
@@ -135,39 +109,54 @@ async function loadAttempts() {
     return;
   }
 
+  const quiz = state.quizzes.find(q => q.id === quizId);
+  quiz.submittedCount = state.attempts.length;
+  quiz.pendingCount = state.attempts.filter(pending).length;
+  renderQuizOptions();
+  select.value = String(quizId);
   renderStats();
-  renderAttempts();
-  if (!state.attempts.length) {
-    renderDetailEmpty('该测验暂无已提交答卷', '学生提交后会自动出现在左侧：客观题自动判分，简答题等待教师评分。');
-    return;
-  }
+  await filterAttempts();
+}
 
-  const keep = state.attempts.find(attempt => attempt.id === state.selectedAttemptId);
-  const pending = state.attempts.find(attempt => attempt.pendingCount > 0);
-  const target = keep || pending || state.attempts[0];
-  await loadAttemptDetail(target.id);
+async function filterAttempts() {
+  if (!state.quizId) return;
+  syncLocation();
+  const { rows, selected } = selectAttempts(state.attempts, $('#grading-filter').value, state.selectedAttemptId);
+  state.selectedAttemptId = selected?.id ?? null;
+  renderAttempts(rows);
+  if (!state.attempts.length) {
+    renderDetailEmpty('还没有人交卷', '学生交卷后，答卷会出现在这里。');
+  } else if (!selected) {
+    ++selectionVersion;
+    renderDetailEmpty($('#grading-filter').value === 'pending' ? '没有待批改的答卷' : '还没有已批改的答卷',
+      '切换到「全部答卷」可查看本次测验的所有提交。');
+  } else {
+    await loadAttemptDetail(selected.id);
+  }
 }
 
 function renderStats() {
   const total = state.attempts.length;
-  const pending = state.attempts.filter(attempt => attempt.status === 'SUBMITTED').length;
-  const graded = total - pending;
+  const remaining = state.attempts.filter(pending).length;
+  const graded = total - remaining;
+  $('#grade-report').textContent = total && !remaining && !state.published ? '核对并发布成绩' : '成绩与学情';
   $('#grading-stats').innerHTML = `
     <span class="stat-chip">已交答卷<strong>${total}</strong></span>
-    <span class="stat-chip ${pending ? 'pending' : ''}">待批改<strong>${pending}</strong></span>
+    <span class="stat-chip ${remaining ? 'pending' : ''}">待批改<strong>${remaining}</strong></span>
     <span class="stat-chip">已批改<strong>${graded}</strong></span>`;
 }
 
-function renderAttempts() {
+function renderAttempts(rows = []) {
   const list = $('#grading-list');
-  $('#attempt-count').textContent = `共 ${state.attempts.length} 份`;
-  if (!state.attempts.length) {
-    list.innerHTML = '<p class="empty-inline">暂无已提交答卷</p>';
+  $('#attempt-count').textContent = `共 ${rows.length} 份`;
+  if (!rows.length) {
+    list.innerHTML = state.attempts.length ? '<p class="empty-inline">没有符合条件的答卷</p>' :
+      '<p class="empty-inline">暂无已提交答卷</p>';
     return;
   }
-  list.innerHTML = state.attempts.map(attempt => {
+  list.innerHTML = rows.map(attempt => {
     const active = attempt.id === state.selectedAttemptId ? 'active' : '';
-    const pending = attempt.pendingCount > 0
+    const pendingLabel = attempt.pendingCount > 0
       ? ` · <span class="pending">${attempt.pendingCount} 题待批</span>`
       : '';
     return `
@@ -178,8 +167,8 @@ function renderAttempts() {
             <strong>${esc(attempt.studentName)}</strong>
             <span class="badge ${statusClass(attempt.status)}">${statusLabel(attempt.status)}</span>
           </span>
-          <span class="attempt-meta">学号 ${attempt.studentId} · 提交于 ${formatDateTime(attempt.submittedAt)}</span>
-          <span class="attempt-score">得分 <strong>${formatPoints(attempt.totalScore)}</strong> 分${pending}</span>
+          <span class="attempt-meta">答卷 #${attempt.id} · 提交于 ${formatDateTime(attempt.submittedAt)}</span>
+          <span class="attempt-score">${pendingLabel ? '已评分小计' : '得分'} <strong>${formatPoints(attempt.totalScore)}</strong> 分${pendingLabel}</span>
         </span>
         <span class="chevron" aria-hidden="true">›</span>
       </button>`;
@@ -275,7 +264,8 @@ function shortCard(answer, index) {
         <span class="quote-label">学生作答</span>
         <p>${hasAnswer ? esc(answer.answerText) : '<span class="muted">未作答</span>'}</p>
       </div>
-      <div class="grade-box" data-points="${answer.points}">
+      ${state.published ? `<div class="grade-box">成绩已发布 · ${formatPoints(answer.score)} / ${formatPoints(answer.points)} 分
+        <p>${esc(answer.feedback || '未填写评语')}</p></div>` : `<div class="grade-box" data-points="${answer.points}">
         <div class="grade-fields">
           <label class="field">得分（0 - ${formatPoints(answer.points)} 分）
             <div class="score-input">
@@ -292,11 +282,20 @@ function shortCard(answer, index) {
         </div>
         <div class="grade-actions">
           <span class="grade-state">${graded ? `当前得分 ${formatPoints(answer.score)} / ${formatPoints(answer.points)} 分` : '尚未批改'}</span>
-          <button type="button" class="btn-primary btn-sm" data-save-grade="${answer.questionId}">保存批改</button>
+          <button type="button" class="btn-primary btn-sm" data-position="${index + 1}" data-save-grade="${answer.questionId}">保存批改</button>
         </div>
-      </div>
+      </div>`}
     </article>`;
 }
+
+// 逐题保存会刷新答卷，只在此标签页保留同一份答卷上其余题目的未保存输入。
+const unsaved = new Map();
+window.addEventListener('beforeunload',event => {
+  if (unsaved.size) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
 
 function renderDetail(detail) {
   const totalPoints = roundTwo(detail.answers.reduce((sum, answer) => sum + Number(answer.points || 0), 0));
@@ -316,12 +315,27 @@ function renderDetail(detail) {
       </div>
       <div class="detail-score">
         <span class="badge ${statusClass(detail.status)}">${statusLabel(detail.status)}</span>
-        <div class="score-big"><strong>${formatPoints(totalScore)}</strong><span>/ ${formatPoints(totalPoints)} 分</span></div>
+        <div class="score-big">${pending(detail) ? '<span>已评分小计</span>' : ''}<strong>${formatPoints(totalScore)}</strong><span>/ ${formatPoints(totalPoints)} 分</span></div>
       </div>
     </div>
     <div class="answer-list">${answersHtml}</div>`;
 
   $$('#grading-detail [data-save-grade]').forEach(button => {
+    const key = detail.id + '/' + button.dataset.saveGrade;
+    const box = button.closest('.grade-box');
+    const score = box.querySelector('.grade-score');
+    const feedback = box.querySelector('.grade-feedback');
+    const hint = box.querySelector('.grade-state');
+    if (unsaved.has(key)) {
+      const values = unsaved.get(key);
+      score.value = values.score;
+      feedback.value = values.feedback;
+      hint.textContent = '本题修改未保存';
+    }
+    box.addEventListener('input', () => {
+      unsaved.set(key, {score:score.value, feedback:feedback.value});
+      hint.textContent = '本题修改未保存';
+    });
     button.addEventListener('click', () => saveGrade(detail.id, Number(button.dataset.saveGrade), button));
   });
 }
@@ -353,20 +367,27 @@ async function saveGrade(attemptId, questionId, button) {
     return;
   }
 
-  button.disabled = true;
+  const key = attemptId + '/' + questionId;
+  const submitted = unsaved.get(key);
+  const buttons = $$('#grading-detail [data-save-grade]');
+  buttons.forEach(b => b.disabled = true);
+  scoreInput.disabled = feedbackInput.disabled = true;
   try {
     const result = await api(`/attempts/${attemptId}/questions/${questionId}/grade`, {
       method: 'PUT',
       body: JSON.stringify({ score, feedback })
     });
+    if (unsaved.get(key) === submitted) unsaved.delete(key);
     if (version !== selectionVersion) return;
     const suffix = result.allGraded ? '，该答卷已全部批改完成。' : '。';
-    showMessage(`已保存第 ${questionId} 题的批改：${formatPoints(result.score)} 分${suffix}`);
+    showMessage(`第 ${button.dataset.position} 题已保存，得分 ${formatPoints(result.score)} 分${suffix}`);
     await loadAttempts();
   } catch (error) {
     if (version !== selectionVersion) return;
-    button.disabled = false;
-    showMessage('保存批改失败：' + error.message, true);
+    showMessage('保存批改失败，' + error.message, true);
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+    scoreInput.disabled = feedbackInput.disabled = false;
   }
 }
 
@@ -375,6 +396,7 @@ async function saveGrade(attemptId, questionId, button) {
 function bindEvents() {
   $('#grading-course').addEventListener('change', () => {
     state.courseId = Number($('#grading-course').value) || null;
+    selectCourse(state.courseId);
     state.selectedAttemptId = null;
     loadQuizzes();
   });
@@ -382,18 +404,23 @@ function bindEvents() {
     state.selectedAttemptId = null;
     loadAttempts();
   });
-  $('#grading-load').addEventListener('click', loadQuizzes);
+  $('#grading-load').addEventListener('click', refresh);
+  const filter = $('#grading-filter');
+  const value = new URLSearchParams(location.search).get('status');
+  if (['pending','graded'].includes(value)) filter.value = value;
+  filter.addEventListener('change', filterAttempts);
   $('#grading-list').addEventListener('click', event => {
     const card = event.target.closest('[data-attempt]');
     if (card) loadAttemptDetail(Number(card.dataset.attempt));
   });
 }
 
-async function boot() {
-  bindEvents();
+async function refresh() {
+  const version = ++selectionVersion;
   try {
-    const me = await requireTeacher();
-    const courses = await loadTeacherCourses(me);
+    const {courses, quizzes} = await api('/grades/context');
+    if (version !== selectionVersion) return;
+    state.quizzes = quizzes;
     if (!initCourses(courses)) {
       renderStats();
       renderAttempts();
@@ -407,4 +434,10 @@ async function boot() {
   }
 }
 
-boot();
+bindEvents();
+try {
+  await requireTeacher();
+  await refresh();
+} catch (error) {
+  showMessage(error.message, true);
+}

@@ -1,15 +1,17 @@
+import { renderNav, courseLink } from "/site/navigation.js";
 import { initialCourse, matchesCourse, studyUrl } from './course-url.mjs';
+import { el, answerFields } from '/site/question.js';
+import { statusText } from '/site/quiz-state.mjs';
 
 const $ = (id) => document.getElementById(id);
-const labels = {
-  SINGLE: '单选题',
-  TRUE_FALSE: '判断题',
-  SHORT: '简答题',
-  NOT_STARTED: '未开始',
-  DRAFT: '作答中',
-  SUBMITTED: '待教师批改',
-  GRADED: '已批改'
-};
+const labels = { SINGLE: '单选题', TRUE_FALSE: '判断题', SHORT: '简答题' };
+let account;
+function gradesLink(quizId, attemptId) {
+  const link = el('a', '查看成绩', 'grade-link');
+  link.href = courseLink('/grades/index.html', $('course').value) + '&quizId=' + quizId +
+    (attemptId ? '&attemptId=' + attemptId : '');
+  return link;
+}
 let csrf,
   paper,
   version = 0,
@@ -17,21 +19,16 @@ let csrf,
   saveTimer,
   saving = Promise.resolve(),
   busy = false;
-function el(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
 function message(text, error = false) {
   $('message').textContent = text;
   $('message').className = error ? 'error' : '';
   $('message').hidden = !text;
 }
 function updateHomeLinks(courseId) {
-  const home = /^[1-9]\d*$/.test(courseId) ? '/attempts/home?courseId=' + courseId : '/';
+  const home = courseLink('/announcements/index.html',courseId);
   $('home-link').href = home;
-  document.querySelector('.brand').href = home;
+  $('sign-in').href = '/accounts/login.html?next=' + encodeURIComponent(location.pathname + location.search + location.hash);
+  renderNav('attempts',account,courseId);
 }
 function updateLocation(attemptId) {
   const courseId = $('course').value;
@@ -44,7 +41,7 @@ function showLogin(title) {
   csrf = null;
   paper = null;
   $('submit-dialog').close('cancel');
-  $('account-link').textContent = '账号与个人中心';
+  account = null;
   updateHomeLinks(new URLSearchParams(location.search).get('courseId'));
   $('study-nav').hidden = true;
   $('login-title').textContent = title;
@@ -102,6 +99,7 @@ function meta(values) {
   return node;
 }
 function show(view) {
+  $('toolbar').hidden = view !== 'quiz' && view !== 'wrong';
   $('quiz-section').hidden = view !== 'quiz';
   $('workspace').hidden = view !== 'paper';
   $('wrong-section').hidden = view !== 'wrong';
@@ -146,7 +144,7 @@ async function loadQuizzes() {
   for (const quiz of data) {
     const card = el('article', null, 'card');
     card.append(
-      el('span', labels[quiz.status], 'badge' + (quiz.status === 'SUBMITTED' ? ' pending' : '')),
+      el('span', statusText(quiz), 'badge' + (quiz.status === 'SUBMITTED' ? ' pending' : '')),
       el('h2', quiz.title),
       el('p', quiz.requirements, 'muted'),
       meta([
@@ -165,6 +163,8 @@ async function loadQuizzes() {
           true
         )
       );
+    if (quiz.gradesPublished && quiz.usedAttempts > 0)
+      actions.append(gradesLink(quiz.id, quiz.status === 'GRADED' ? quiz.currentAttemptId : null));
     card.append(actions);
     list.append(card);
   }
@@ -214,43 +214,6 @@ async function requirements(quiz) {
   else card.append(el('p', '已达到提交次数限制，可返回列表查看已交答卷。', 'muted'));
   $('workspace').append(back, card);
 }
-function answerFields(question, group, disabled) {
-  const fieldset = el('fieldset', null, 'question');
-  fieldset.disabled = disabled;
-  const legend = el('legend');
-  legend.append(el('div', question.content, 'question-content'));
-  fieldset.append(legend);
-  const answers =
-    question.type === 'TRUE_FALSE'
-      ? [
-          ['TRUE', '正确'],
-          ['FALSE', '错误']
-        ]
-      : question.options.map((option, i) => [
-          String.fromCharCode(65 + i),
-          String.fromCharCode(65 + i) + '. ' + option
-        ]);
-  if (question.type === 'SHORT') {
-    const input = el('textarea');
-    input.name = group;
-    input.maxLength = 20000;
-    input.value = question.answerText || '';
-    input.placeholder = '在这里填写你的答案…';
-    input.setAttribute('aria-label', '简答题答案');
-    fieldset.append(input);
-  } else
-    for (const [value, text] of answers) {
-      const label = el('label', null, 'option');
-      const input = el('input');
-      input.type = 'radio';
-      input.name = group;
-      input.value = value;
-      input.checked = question.answerText === value;
-      label.append(input, el('span', text));
-      fieldset.append(label);
-    }
-  return fieldset;
-}
 async function openPaper(id) {
   const selected = $('course').value;
   const data = await api('/me/attempts/' + id + '/paper');
@@ -278,7 +241,7 @@ async function openPaper(id) {
   back.className = 'back';
   const header = el('div', null, 'card');
   header.append(
-    el('span', labels[data.status], 'badge'),
+    el('span', statusText(data), 'badge'),
     el('h2', data.title),
     meta(['第 ' + data.attemptNo + ' 次作答', data.questions.length + ' 道题'])
   );
@@ -290,6 +253,7 @@ async function openPaper(id) {
           ? '简答题待教师批改，成绩发布后可查看分数。'
           : '批改已完成，成绩发布后可查看分数。';
     header.append(el('p', summary, 'muted'));
+    if (data.gradesPublished && data.status === 'GRADED') header.append(gradesLink(data.quizId, data.id));
   }
   if (data.courseArchived) header.append(el('p', '课程已归档，当前答卷只可查看。', 'muted'));
   else if (data.gradesPublished && data.status === 'DRAFT')
@@ -427,9 +391,16 @@ async function confirmSubmit() {
 async function loadWrong() {
   const root = $('wrong-list');
   root.replaceChildren(el('p', '正在整理已发布的客观错题…', 'muted'));
-  const data = await api('/me/wrong-questions');
+  const courseId = $('course').value;
+  const url = studyUrl(location.href, courseId);
+  url.hash = 'wrong';
+  history.replaceState(null, '', url);
+  updateHomeLinks(courseId);
+  const all = await api('/me/wrong-questions');
+  if ($('wrong-section').hidden || courseId !== $('course').value) return;
+  const data = all.filter(q => String(q.courseId) === courseId);
   root.replaceChildren();
-  if (!data.length) root.append(el('p', '暂时没有已发布的客观错题，继续保持。', 'empty'));
+  if (!data.length) root.append(el('p', '本课程暂无已发布的客观错题。', 'empty'));
   data.forEach((q) => {
     const card = el('article', null, 'card');
     const info = meta([q.quizTitle, labels[q.type], '已练习 ' + q.practiceCount + ' 次']);
@@ -482,9 +453,7 @@ $('wrong-tab').onclick = () =>
     await leave('wrong');
     await loadWrong();
   });
-$('course').onchange = () => run(loadQuizzes);
-$('refresh').onclick = () => run(loadQuizzes);
-$('refresh-wrong').onclick = () => run(loadWrong);
+$('course').onchange = $('refresh').onclick = () => run($('wrong-section').hidden ? loadQuizzes : loadWrong);
 window.addEventListener('beforeunload', (event) => {
   if (paper?.status === 'DRAFT' && version !== savedVersion) {
     event.preventDefault();
@@ -503,7 +472,8 @@ async function refreshSession() {
   message('');
   const courses = await api('/me/attempts/courses');
   csrf = session.csrfToken;
-  $('account-link').textContent = session.account.displayName + ' · 个人中心';
+  account = session.account;
+  updateHomeLinks(new URLSearchParams(location.search).get('courseId'));
   $('login-panel').hidden = true;
   $('study-nav').hidden = false;
   show('quiz');
@@ -514,6 +484,10 @@ async function refreshSession() {
     $('course').append(option);
   });
   $('course').value = initialCourse(courses, location.href);
+  if (location.hash === '#wrong') {
+    show('wrong');
+    return loadWrong();
+  }
   const restore = /^#attempt=([1-9]\d*)$/.exec(location.hash);
   if (!restore) {
     const requested = new URLSearchParams(location.search).get('courseId');
@@ -538,4 +512,8 @@ window.addEventListener('pageshow', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) run(refreshSession);
 });
+if (typeof BroadcastChannel === 'function') new BroadcastChannel('spm-session').onmessage = () => {
+  showLogin('登录账号已切换');
+  run(refreshSession);
+};
 await run(refreshSession);

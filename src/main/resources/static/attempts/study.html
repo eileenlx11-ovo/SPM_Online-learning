@@ -5,23 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>答卷与错题 · 在线学习</title>
     <link rel="stylesheet" href="./study.css" />
+    <link rel="stylesheet" href="/site/question.css" />
+  <link rel="stylesheet" href="/site/navigation.css">
     <script type="module" src="./study.js"></script>
-  </head>
+    <link rel="icon" type="image/svg+xml" href="/announcements/favicon.svg">
+</head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="/">SPM <span>在线学习</span></a>
-      <a id="account-link" href="/accounts/index.html" class="text-link">账号与个人中心</a>
-    </header>
+    <header id="site-header"></header>
     <main>
       <div class="heading">
         <h1>答卷与错题</h1>
-        <a href="/" class="text-link" id="home-link">返回首页 ↗</a>
+        <a href="/announcements/index.html" class="text-link" id="home-link">返回首页</a>
       </div>
       <section class="card" id="login-panel" hidden>
         <h2 id="login-title">请先登录学生账号</h2>
         <p class="muted">登录后回到本页，即可查看测验、继续作答和练习错题。</p>
         <div class="actions">
-          <a href="/accounts/index.html" target="_blank" rel="noopener">前往账号页登录 ↗</a>
+          <a href="/accounts/login.html" id="sign-in">登录学生账号</a>
           <button id="check-session" class="secondary">我已登录，继续</button>
         </div>
       </section>
@@ -30,21 +30,20 @@
         <button id="wrong-tab" class="tab">我的错题</button>
       </nav>
       <p id="message" role="status" aria-live="polite" hidden></p>
-      <section id="quiz-section" aria-label="课程测验" hidden>
-        <div class="toolbar">
+      <div class="toolbar" id="toolbar" hidden>
           <label for="course">当前课程</label>
           <select id="course">
             <option value="">正在读取课程…</option>
           </select>
-          <button id="refresh" class="secondary">刷新列表</button>
-        </div>
+          <button id="refresh" class="secondary">刷新</button>
+      </div>
+      <section id="quiz-section" aria-label="课程测验" hidden>
         <div id="quiz-list" class="quiz-grid"></div>
       </section>
       <section id="workspace" hidden aria-label="测验作答"></section>
       <section id="wrong-section" hidden aria-label="我的错题">
         <div class="section-heading">
           <p class="muted">成绩发布后自动收录客观错题。练习不影响原成绩和交卷次数。</p>
-          <button id="refresh-wrong" class="secondary">刷新错题</button>
         </div>
         <div id="wrong-list"></div>
       </section>

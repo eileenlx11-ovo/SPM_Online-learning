@@ -5,6 +5,8 @@
   --accent: #e99741;
   --bg: #f3f6f5;
   --card: #ffffff;
+  --soft: #f6f9f8;
+  --teal: var(--brand);
   --line: #dfe7e4;
   --line-soft: #edf2f0;
   --text: #1c2a28;
@@ -44,64 +46,8 @@ h1, h2, h3 {
   color: var(--text);
 }
 
-/* ---------- 顶部栏 ---------- */
-
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
-  z-index: 30;
-}
-
-.topbar-inner {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 20px;
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: inherit;
-}
-
-.brand-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--brand) 0%, #2b958a 100%);
-  color: #fff;
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0.5px;
-  display: grid;
-  place-items: center;
-}
-
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.brand-text strong {
-  font-size: 17px;
-  color: var(--brand-dark);
-}
-
-.brand-text small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
+/* 题库、组卷和阅卷共用同一门课程。 */
+.quiz-tabs { width:min(1160px,calc(100% - 28px)); margin:12px auto 0; }
 .main-nav {
   display: flex;
   align-items: center;
@@ -131,32 +77,6 @@ h1, h2, h3 {
   font-weight: 700;
 }
 
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
-}
-
-.ghost-link {
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 6px;
-}
-
-.ghost-link:hover {
-  background: var(--line-soft);
-  color: var(--text);
-}
-
-.user-chip {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
 .avatar {
   width: 34px;
   height: 34px;
@@ -175,26 +95,10 @@ h1, h2, h3 {
   font-size: 15px;
 }
 
-.user-meta {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.user-meta strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.user-meta small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
 /* ---------- 布局 ---------- */
 
 .wrap {
-  max-width: 1280px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 20px 64px;
 }
@@ -330,7 +234,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 11px;
-  background: #fff;
+  background: var(--card);
   min-width: 0;
 }
 
@@ -383,14 +287,14 @@ button {
 }
 
 .btn-secondary {
-  background: #fff;
+  background: var(--card);
   color: var(--text);
   border-color: var(--line);
 }
 
 .btn-secondary:hover {
   border-color: #b9cbc6;
-  background: #f8fbfa;
+  background: var(--soft);
 }
 
 .btn-ghost {
@@ -553,7 +457,7 @@ td {
 }
 
 th {
-  background: #f6f9f8;
+  background: var(--soft);
   color: var(--muted);
   font-weight: 600;
   font-size: 12.5px;
@@ -561,7 +465,7 @@ th {
 }
 
 tbody tr:hover {
-  background: #fafcfc;
+  background: var(--soft);
 }
 
 tbody tr:last-child td {
@@ -711,7 +615,7 @@ tbody tr:last-child td {
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-  background: #f8fbfa;
+  background: var(--soft);
   border: 1px dashed var(--line);
   border-radius: 10px;
 }
@@ -767,7 +671,7 @@ dialog.modal::backdrop {
 
 .segmented {
   display: inline-flex;
-  background: #eef3f2;
+  background: var(--soft);
   border-radius: 10px;
   padding: 4px;
   gap: 2px;
@@ -784,7 +688,7 @@ dialog.modal::backdrop {
 }
 
 .segmented button.active {
-  background: #fff;
+  background: var(--card);
   color: var(--brand-dark);
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(16, 40, 36, 0.12);
@@ -843,7 +747,7 @@ dialog.modal::backdrop {
   border-radius: 10px;
   cursor: pointer;
   color: var(--text);
-  background: #fff;
+  background: var(--card);
 }
 
 .choice-card input {
@@ -859,7 +763,7 @@ dialog.modal::backdrop {
 }
 
 .short-note {
-  background: #f8fbfa;
+  background: var(--soft);
   border: 1px dashed var(--line);
   border-radius: 10px;
   padding: 12px 14px;
@@ -908,11 +812,11 @@ dialog.modal::backdrop {
 }
 
 .pick-row:hover {
-  background: #fafcfc;
+  background: var(--soft);
 }
 
 .pick-row.selected {
-  background: #f1f8f6;
+  background: var(--brand-soft);
 }
 
 .pick-check {
@@ -965,7 +869,7 @@ dialog.modal::backdrop {
 }
 
 .points-field input:disabled {
-  background: #f4f7f6;
+  background: var(--soft);
   color: #a9b6b3;
 }
 
@@ -990,7 +894,7 @@ dialog.modal::backdrop {
   border: 1px solid var(--line-soft);
   border-radius: 9px;
   margin-bottom: 7px;
-  background: #fbfdfc;
+  background: var(--soft);
 }
 
 .picked-no {
@@ -1041,7 +945,7 @@ dialog.modal::backdrop {
   gap: 6px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: #f1f8f6;
+  background: var(--brand-soft);
   color: var(--muted);
   margin-bottom: 12px;
 }
@@ -1068,12 +972,12 @@ dialog.modal::backdrop {
 }
 
 .grading-toolbar .inline-field select {
-  min-width: 320px;
+  min-width: min(275px,100%);
   max-width: 100%;
 }
 
 .grading-toolbar .inline-field select#grading-course {
-  min-width: 200px;
+  min-width: min(200px,100%);
 }
 
 .stats {
@@ -1086,7 +990,7 @@ dialog.modal::backdrop {
 .stat-chip {
   padding: 6px 12px;
   border-radius: 8px;
-  background: #f6f9f8;
+  background: var(--soft);
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
@@ -1128,7 +1032,7 @@ dialog.modal::backdrop {
   gap: 10px;
   width: 100%;
   text-align: left;
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 11px 12px;
@@ -1138,12 +1042,12 @@ dialog.modal::backdrop {
 
 .attempt-card:hover {
   border-color: #b5cbc6;
-  background: #fafcfc;
+  background: var(--soft);
 }
 
 .attempt-card.active {
   border-color: var(--brand);
-  background: #f1f8f6;
+  background: var(--brand-soft);
   box-shadow: 0 0 0 2px rgba(25, 111, 103, 0.12);
 }
 
@@ -1244,7 +1148,7 @@ dialog.modal::backdrop {
   border-radius: 12px;
   padding: 15px 16px;
   margin-bottom: 14px;
-  background: #fff;
+  background: var(--card);
 }
 
 .answer-card:last-child {
@@ -1270,7 +1174,7 @@ dialog.modal::backdrop {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #f0f5f4;
+  background: var(--soft);
   color: var(--brand-dark);
   font-size: 12px;
   font-weight: 700;
@@ -1305,7 +1209,7 @@ dialog.modal::backdrop {
   gap: 4px;
   padding: 5px 11px;
   border-radius: 8px;
-  background: #f6f9f8;
+  background: var(--soft);
   color: var(--text);
   font-size: 13px;
 }
@@ -1322,7 +1226,7 @@ dialog.modal::backdrop {
 
 .student-answer {
   margin-top: 12px;
-  background: #f7faf9;
+  background: var(--soft);
   border-left: 3px solid var(--brand);
   border-radius: 0 8px 8px 0;
   padding: 10px 14px;
@@ -1342,7 +1246,7 @@ dialog.modal::backdrop {
 
 .grade-box {
   margin-top: 12px;
-  background: #f8fbfa;
+  background: var(--soft);
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   padding: 13px 14px;
@@ -1404,10 +1308,6 @@ dialog.modal::backdrop {
 }
 
 @media (max-width: 720px) {
-  .topbar-inner {
-    padding: 8px 14px;
-    gap: 10px;
-  }
 
   .main-nav {
     order: 3;
@@ -1417,9 +1317,6 @@ dialog.modal::backdrop {
     padding-bottom: 4px;
   }
 
-  .topbar-right {
-    margin-left: auto;
-  }
 
   .wrap {
     padding: 16px 12px 48px;
@@ -1443,4 +1340,66 @@ dialog.modal::backdrop {
   .stats {
     margin-left: 0;
   }
+}
+
+.quiz-tabs .main-nav { display:flex; flex-wrap:wrap; gap:5px; width:100%; padding:0; }
+.quiz-tabs .main-nav a { padding:9px 12px; }
+@media(max-width:390px) { .quiz-tabs .main-nav a { padding:8px 9px; font-size:13px; } }
+
+#builder-title { scroll-margin-top:100px; }
+#grading-filter { min-width:116px; }
+#grading-quiz-id { max-width:min(30vw,390px); }
+.grading-toolbar .inline-field, .card, .grading-layout>* { min-width:0; }
+#preview, .modal { background:var(--card); }
+#preview { font-size:16px; overflow-wrap:anywhere; }
+#preview .modal-head, #preview .modal-foot {
+  background:var(--card); position:sticky; z-index:2; align-items:center;
+}
+#preview .modal-head { position:static; }
+#preview .modal-foot { bottom:0; border-top:1px solid var(--line); }
+#preview .modal-head button { flex-shrink:0; }
+#preview-requirements, .grade-box p { white-space:pre-wrap; overflow-wrap:anywhere; }
+#preview-error { padding:10px 22px; color:var(--danger); }
+.preview-note { position:sticky; top:0; z-index:2; padding:10px 20px; font-size:14px; margin:0; color:var(--brand-dark); background:var(--brand-soft); }
+.preview-question { scroll-margin-block:65px 100px; padding:21px 0; border-top:1px solid var(--line); }
+#preview .question input[type="radio"] { margin:6px 0 0; }
+#quiz-list .stem-text { min-width:135px; }
+#quiz-list .stem-sub { max-width:430px; overflow-wrap:anywhere; }
+.detail-score,.score-big,.answer-head { flex-wrap:wrap; }
+.card-head h2, .attempt-main, .detail-head h2, .answer-title, .answer-content, .section-title h2,
+.student-answer p, .stem-text, .pick-content, .picked-content { overflow-wrap:anywhere; }
+@media(max-width:720px) {
+  .grading-toolbar .inline-field, #grading-quiz-id, .page-head .inline-field { width:100%; max-width:100%; min-width:0; }
+  #grading-course, #compose-course, #grading-quiz-id { min-width:0; max-width:100%; }
+  .grading-toolbar { padding:14px; gap:9px; }
+  .grading-layout { grid-template-columns:minmax(0,1fr); }
+  .stat-chip { padding:5px 8px; }
+  .stats { gap:5px; }
+  #preview .modal-head,#preview .modal-body,#preview .modal-foot { padding:14px; }
+  #preview .modal-foot { justify-content:space-between; }
+  .answer-card { padding:12px; }
+  #quiz-list table,#quiz-list tbody { display:block; }
+  #quiz-list thead { display:none; }
+  #quiz-list tr { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line); }
+  #quiz-list td { padding:0; border:0; }
+  #quiz-list td:nth-child(2) { order:-1; width:100%; font-weight:600; }
+  #quiz-list td:nth-child(4)::after { content:' 题'; }
+  #quiz-list td:nth-child(6)::before { content:'限交 '; }
+  #quiz-list td:nth-child(7) { width:100%; color:var(--muted); font-size:13px; }
+  #quiz-list td:last-child { margin-left:auto; }
+  #quiz-list td:last-child .btn-ghost { background:var(--brand-soft); padding:8px 14px; }
+}
+@media(prefers-color-scheme:dark) {
+  :root {
+    color-scheme:dark; --bg:#111c1c; --card:#1b2d2b; --soft:#233835; --line:#415853; --line-soft:#324744;
+    --text:#e6f1ee; --muted:#b4c8c3; --brand:#75d6c2; --brand-dark:#9de3d5; --brand-soft:#224942;
+    --danger:#ffae9f; --info:#a4caff; --purple:#ceb5ff; --warning:#ffca87; --success:#96dbc3;
+  }
+  .btn-primary,.option-row:has(input:checked) .opt-letter { background:#146c61; color:white; }
+  .btn-primary:hover { background:#105d53; }
+  .notice,.badge.easy,.badge.published,.badge.graded,.answer-chip.right { color:#a7e7cc; background:#184339; border-color:#325950; }
+  .notice.error,.badge.hard,.answer-chip.wrong { color:#ffb5a9; background:#502b28; border-color:#734940; }
+  .badge.single,.badge.submitted { background:#263f5c; }
+  .badge.short,.badge.medium,.badge.draft { background:#48351f; }
+  .badge.tf { background:#3b2d55; }
 }
