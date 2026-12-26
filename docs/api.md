@@ -91,6 +91,10 @@
 | H | GET /me/grades/{attemptId}/mistakes | 已发布且已批完的本人答卷中答错的客观题，含所选答案和正确答案 |
 | G | GET /me/wrong-questions | 可传 courseId，仅返回本人已发布测验中的客观错题，重练不修改原答卷 |
 
+### 课程讨论
+
+`/courses/{courseId}/discussions` 仅供在读学生和任课教师使用。GET 用 `q` 搜标题或正文，`mine=true` 只看本人发起的讨论，`page` 从 1 开始。POST 提交 `title` 与 `content`。在同一路径追加 `/{topicId}` 读取主题和回复，默认显示最后一页，每页 20 条。追加 `/{topicId}/replies` 可用 POST 提交 `content`。本人或任课教师可以对主题或 `/{topicId}/replies/{replyId}` 发 DELETE 撤下，后者只影响一条回复。日志仅保存操作信息。
+
 ### 交接示例
 
 开卷回执、答卷详情和保存回执均返回 `revision`（从 0 开始）。暂存和交卷请求须携带 `X-Draft-Revision`，值为打开答卷或上次成功暂存时收到的版本。每次暂存后使用新版本。缺少版本返回 400，版本过期返回 409，请保留本地作答并刷新核对。已交卷的重复提交仍返回原回执。

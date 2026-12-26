@@ -15,7 +15,7 @@ function renderGuides(guides) {
   host.replaceChildren();
   const role = state.session?.account.role;
   const audience = { STUDENT: "学生", TEACHER: "教师" }[role];
-  for (const guide of guides.filter(g => !audience || g.audience === audience)) {
+  for (const guide of guides.filter(g => !audience || g.audience === audience || g.audience === "师生")) {
     const card = node("article", "guide-card");
     card.id = `guide-${guide.id}`;
     const badge = node("span", "badge badge-role", guide.audience);

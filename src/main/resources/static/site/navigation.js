@@ -1,16 +1,19 @@
+const discussions = ['discussions','课程讨论','/discussions/index.html'];
 const byRole = {
   STUDENT: [
     ['materials','课件学习','/materials/index.html'],
     ['assignments','我的作业','/assignments/student.html'],
     ['attempts','答卷与错题','/attempts/study.html'],
-    ['grades','我的成绩','/grades/index.html']
+    ['grades','我的成绩','/grades/index.html'],
+    discussions
   ],
   TEACHER: [
     ['manage','公告管理','/announcements/manage.html'],
     ['materials','课件管理','/materials/index.html'],
     ['assignments','作业与批改','/assignments/teacher.html'],
     ['quizzes','出卷与阅卷','/quizzes/index.html'],
-    ['grades','成绩与学情','/grades/index.html']
+    ['grades','成绩与学情','/grades/index.html'],
+    discussions
   ],
   ADMIN: [
     ['platform','课程管理','/platform/index.html'],

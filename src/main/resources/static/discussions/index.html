@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课程讨论 · SPM 在线学习</title>
+  <link rel="icon" href="/announcements/favicon.svg">
+  <link rel="stylesheet" href="/announcements/style.css">
+  <link rel="stylesheet" href="/site/navigation.css">
+  <link rel="stylesheet" href="./board.css">
+  <script type="module" src="./board.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到课程讨论</a>
+  <header id="site-header"></header>
+  <main class="shell" id="main">
+    <div class="board-head">
+      <h1>课程讨论</h1>
+      <label id="course-field" hidden>当前课程<select id="course"></select></label>
+    </div>
+    <div id="message" class="notice" role="status">正在读取讨论…</div>
+    <section id="board" hidden aria-label="讨论列表">
+      <div class="toolbar">
+        <div id="filters" role="group" aria-label="筛选讨论">
+          <button id="all" aria-pressed="true">全部讨论</button>
+          <button id="mine" aria-pressed="false">我发起的</button>
+        </div>
+        <form id="search" role="search">
+          <input type="search" id="query" maxlength="100" placeholder="搜索标题或正文" aria-label="搜索标题或正文">
+          <button type="submit" aria-label="搜索">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          </button>
+        </form>
+        <button class="primary" id="create">发起讨论</button>
+      </div>
+      <div class="panel">
+        <div class="list-head"><span>主题</span><span>回复</span><span>最近活动</span></div>
+        <div id="items"></div>
+        <div class="empty" id="empty" hidden>
+          <svg width="76" height="64" viewBox="0 0 76 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2.5">
+            <path fill="var(--amber-soft)" d="M29 19h32q8 0 8 8v14q0 8-8 8v9L49 49H29q-7 0-7-8V27q0-8 7-8Z"/>
+            <path fill="var(--teal-soft)" d="M14 6h32q8 0 8 8v15q0 8-8 8H26L14 46v-9q-8 0-8-8V14q0-8 8-8Z"/>
+            <path stroke-linecap="round" d="M18 18h24m-24 8h15"/>
+          </svg>
+          <h2 id="empty-title"></h2><p id="hint"></p>
+        </div>
+        <nav class="pager" id="board-pages" aria-label="讨论分页"></nav>
+      </div>
+    </section>
+    <section id="thread" hidden aria-label="讨论详情">
+      <a id="back" class="text-link" href="./index.html">← 返回讨论列表</a>
+      <article id="topic" class="panel entry"></article>
+      <div class="panel replies">
+        <h2 id="reply-count">回复</h2>
+        <div id="replies"></div>
+        <nav class="pager" id="reply-pages" aria-label="回复分页"></nav>
+        <form id="answer">
+          <label for="response">我的回复</label>
+          <textarea id="response" rows="3" required maxlength="4000" placeholder="写下你的看法或补充问题"></textarea>
+          <div id="reply-error" role="alert" hidden></div>
+          <button class="primary" type="submit">发送回复</button>
+        </form>
+      </div>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="compose" class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="editor-title">发起讨论</h2>
+        <button class="dialog-close" id="close" type="button" aria-label="关闭">×</button>
+      </div>
+      <p id="audience"></p>
+      <label for="title">标题</label>
+      <input id="title" required maxlength="100" placeholder="用一句话概括想讨论的问题">
+      <label for="content">讨论内容</label>
+      <textarea id="content" rows="6" required maxlength="4000" placeholder="补充背景、思路或具体疑问"></textarea>
+      <div id="create-error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" id="cancel">取消</button>
+        <button class="primary" type="submit">发布讨论</button>
+      </div>
+    </form>
+  </dialog>
+  <footer id="site-footer"></footer>
+</body>
+</html>

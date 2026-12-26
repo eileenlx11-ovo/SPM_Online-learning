@@ -4,6 +4,7 @@ import cn.spm.learning.accounts.CurrentUser;
 import cn.spm.learning.common.ApiException;
 import cn.spm.learning.files.StoredFiles;
 import cn.spm.learning.platform.AuditLog;
+import cn.spm.learning.platform.CourseAccess;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -28,14 +29,16 @@ class MaterialService {
 
     private final MaterialRepository repo;
     private final CurrentUser current;
+    private final CourseAccess access;
     private final StoredFiles files;
     private final AuditLog audit;
     private final String readerBase;
 
-    MaterialService(MaterialRepository repo, CurrentUser current, StoredFiles files, AuditLog audit,
+    MaterialService(MaterialRepository repo, CurrentUser current, CourseAccess access, StoredFiles files, AuditLog audit,
                     @Value("${spm.pdfjs-version}") String version) {
         this.repo=repo;
         this.current=current;
+        this.access=access;
         this.files=files;
         this.audit=audit;
         this.readerBase="/webjars/pdfjs-dist/" + version + "/";
@@ -43,7 +46,7 @@ class MaterialService {
 
     Library library(long course) {
         long actor=current.requireId();
-        boolean student=repo.memberRole(actor,course,false).equals("STUDENT");
+        boolean student=access.memberRole(actor,course,false).equals("STUDENT");
         var materials=repo.materials(course).stream().collect(Collectors.groupingBy(Material::chapterId));
         var saved=repo.progressForCourse(actor,course).stream()
                 .collect(Collectors.toMap(Progress::chapterId, Function.identity()));
@@ -55,7 +58,7 @@ class MaterialService {
 
     List<Material> list(long chapter, String query) {
         long actor=current.requireId();
-        repo.memberRole(actor,repo.courseId(chapter),false);
+        access.memberRole(actor,repo.courseId(chapter),false);
         String key=query.strip().toLowerCase(Locale.ROOT);
         return repo.list(chapter).stream().filter(m -> m.originalName().toLowerCase(Locale.ROOT).contains(key)
                 || m.title().toLowerCase(Locale.ROOT).contains(key)).toList();
@@ -69,7 +72,7 @@ class MaterialService {
 
     private long teacherCourse(long teacher, long chapter) {
         long course=repo.courseId(chapter);
-        if (!repo.memberRole(teacher,course,true).equals("TEACHER")) {
+        if (!access.memberRole(teacher,course,true).equals("TEACHER")) {
             throw ApiException.forbidden("只有任课教师可以维护课件");
         }
         return course;
@@ -135,7 +138,7 @@ class MaterialService {
     }
 
     private void student(long actor, long chapter, boolean write) {
-        if (!repo.memberRole(actor,repo.courseId(chapter),write).equals("STUDENT")) {
+        if (!access.memberRole(actor,repo.courseId(chapter),write).equals("STUDENT")) {
             throw ApiException.forbidden("学习进度仅供学生本人使用");
         }
     }

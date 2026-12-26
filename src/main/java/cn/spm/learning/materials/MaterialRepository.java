@@ -1,6 +1,5 @@
 package cn.spm.learning.materials;
 
-import cn.spm.learning.common.ApiException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
@@ -33,18 +32,6 @@ class MaterialRepository {
 
     long chapterId(long material) {
         return db.sql("SELECT chapter_id FROM materials WHERE id=?").param(material).query(Long.class).single();
-    }
-
-    String memberRole(long user, long course, boolean write) {
-        String state = db.sql("SELECT status FROM courses WHERE id=?" + (write ? " FOR UPDATE" : ""))
-                .param(course).query(String.class).single();
-        String role = db.sql("""
-                SELECT u.role FROM users u JOIN course_members m ON m.user_id=u.id
-                WHERE u.id=? AND m.course_id=? AND u.status='ACTIVE' AND u.role IN ('STUDENT','TEACHER')
-                """).params(user,course).query(String.class).optional()
-                .orElseThrow(() -> ApiException.forbidden("只有本课程的师生可以访问课件"));
-        if (!state.equals("ACTIVE")) throw ApiException.conflict("课程已归档");
-        return role;
     }
 
     List<Chapter> chapters(long course) {

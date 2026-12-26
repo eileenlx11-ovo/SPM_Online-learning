@@ -243,7 +243,7 @@ class AnnouncementFlowTest {
         var help = ok(perform("GET", "/api/v1/help", null, null, null), 200);
         assertThat(help.path("guides").findValuesAsText("id")).containsExactlyInAnyOrder(
                 "teacher-publish-quiz","student-submit-quiz","teacher-materials","student-materials",
-                "teacher-assignment","student-assignment","teacher-grades","student-grades");
+                "teacher-assignment","student-assignment","teacher-grades","student-grades","discussion");
         JsonNode teacherGuide = null;
         JsonNode studentGuide = null;
         for (JsonNode guide : help.path("guides")) {
