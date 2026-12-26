@@ -30,10 +30,11 @@ class DiscussionService {
     private static final int SIZE = 20;
     private static final String TOPICS = """
             SELECT t.id,t.title,t.content,u.display_name AS author,u.role,t.author_id=? AS mine,t.created_at,
-                   COALESCE((SELECT MAX(r.created_at) FROM discussion_replies r
-                             WHERE r.topic_id=t.id AND r.visible=TRUE), t.created_at) AS last_activity,
+                   COALESCE(last_reply.created_at,t.created_at) AS last_activity,
                    (SELECT COUNT(*) FROM discussion_replies r WHERE r.topic_id=t.id AND r.visible=TRUE) AS reply_count
             FROM discussion_topics t JOIN users u ON u.id=t.author_id
+            LEFT JOIN discussion_replies last_reply ON last_reply.id=(
+                SELECT MAX(r.id) FROM discussion_replies r WHERE r.topic_id=t.id AND r.visible=TRUE)
             WHERE t.course_id=? AND t.visible=TRUE
             """;
     private static final String REPLIES = """
@@ -71,7 +72,7 @@ class DiscussionService {
         String filter = mine ? " AND t.author_id=?" : "";
         var request = db.sql(TOPICS + filter + """
                  AND (LOCATE(LOWER(?),LOWER(t.title))>0 OR LOCATE(LOWER(?),LOWER(t.content))>0)
-                 ORDER BY last_activity DESC,t.id DESC LIMIT ? OFFSET ?
+                 ORDER BY last_activity DESC,COALESCE(last_reply.id,0) DESC,t.id DESC LIMIT ? OFFSET ?
                 """).params(user, course);
         if (mine) request = request.param(user);
         var rows = request.params(query.strip(), query.strip(), SIZE+1, (long)(page-1)*SIZE).query(Topic.class).list();

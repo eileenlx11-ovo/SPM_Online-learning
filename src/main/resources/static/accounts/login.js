@@ -1,12 +1,6 @@
-// 登录后只返回本站业务页，直接访问登录页则进入个人中心。
-function destination() {
-  const next = new URLSearchParams(location.search).get("next");
-  if (next && /^\/(announcements|accounts|materials|quizzes|attempts|grades|platform|assignments)\/[a-z-]+\.html(?:[?#]|$)/.test(next)
-    && !next.startsWith("/accounts/login.html") && !next.startsWith("/accounts/register.html")) {
-    return next;
-  }
-  return "index.html";
-}
+import {loginTarget} from '/site/navigation.js';
+
+const destination = loginTarget(new URLSearchParams(location.search).get("next"));
 const form = document.getElementById("login-form");
 
 form.addEventListener("submit", async event => {
@@ -23,7 +17,7 @@ form.addEventListener("submit", async event => {
     notifySessionChange();
     document.getElementById("login-pass").value = "";
     notice("login-notice", "登录成功，正在进入网站…", true);
-    location.replace(destination());
+    location.replace(destination);
   } else {
     document.getElementById("login-pass").value = "";
     const rejected = result.status === 401 || result.status === 403;
@@ -33,5 +27,5 @@ form.addEventListener("submit", async event => {
 
 // 已登录时无需再次填写凭据。
 loadSession().then(session => {
-  if (session?.account) location.replace(destination());
+  if (session?.account) location.replace(destination);
 });

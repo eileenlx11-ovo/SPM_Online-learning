@@ -24,6 +24,16 @@ const byRole = {
 };
 const roles = { ADMIN:'管理员', TEACHER:'教师', STUDENT:'学生' };
 
+// 与角色菜单共用路径，另收录公共页和在模块内打开的页面。
+const destinations = new Set([
+  ...Object.values(byRole).flat().map(item => item[2]),
+  '/announcements/index.html', '/announcements/help.html', '/quizzes/compose.html', '/quizzes/grading.html',
+  '/attempts/index.html'
+]);
+export function loginTarget(next) {
+  return typeof next === 'string' && destinations.has(next.split(/[?#]/,1)[0]) ? next : '/accounts/index.html';
+}
+
 export function courseLink(path,id) {
   return path + (/^[1-9]\d*$/.test(String(id)) ? '?courseId=' + id : '');
 }

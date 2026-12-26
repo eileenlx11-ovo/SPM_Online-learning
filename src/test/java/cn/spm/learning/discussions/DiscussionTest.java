@@ -89,6 +89,20 @@ class DiscussionTest {
     }
 
     @Test
+    void sameMillisecondUsesLastVisibleReplyThenNewestTopic() throws Exception {
+        long earlier = request(a,create("较早的主题","说明"),201).get("id").asLong();
+        long later = request(b,create("稍后的主题","说明"),201).get("id").asLong();
+        String earlierPath = BOARD + "/" + earlier;
+        request(teacher,reply(BOARD + "/" + later),201);
+        long replyId=request(teacher,reply(earlierPath),201).get("id").asLong();
+        db.update("UPDATE discussion_topics SET created_at='2026-01-01 08:00:00.500' WHERE id IN (?,?)",earlier,later);
+        db.update("UPDATE discussion_replies SET created_at='2026-01-01 08:00:00.500' WHERE topic_id IN (?,?)",earlier,later);
+        assertThat(request(b,get(BOARD),200).at("/items/0/id").asLong()).isEqualTo(earlier);
+        request(teacher,delete(earlierPath+"/replies/"+replyId),200);
+        assertThat(request(b,get(BOARD),200).at("/items/0/id").asLong()).isEqualTo(later);
+    }
+
+    @Test
     void pagingAndTeacherModerationKeepTheRightConversation() throws Exception {
         String first=BOARD+"/"+request(a,create("首条","学生问题"),201).get("id").asLong();
         for (int i=0;i<20;i++) request(b,create("讨论 "+i,"请教"),201);

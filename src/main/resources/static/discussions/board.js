@@ -108,7 +108,7 @@ function entry(post,isTopic = false) {
 }
 async function displayThread(at = 0) {
   const data = await api(threadPath + '?page=' + at);
-  document.title = data.topic.title+' · 课程讨论';
+  document.title = data.topic.title+' · 课程讨论 · SPM 在线学习';
   $('back').href = address({topic:null,replies:null});
   entry(data.topic,true);
   $('reply-count').textContent = data.topic.replyCount ? data.topic.replyCount+' 条回复' : '还没有回复';
