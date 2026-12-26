@@ -136,7 +136,7 @@ public class StoredFiles {
 
     public byte[] load(StoredFileMeta file) {
         try {
-            if (local && file.storageKey().equals("demo/materials/1301.pdf")) {
+            if (local && file.storageKey().matches("demo/materials/[0-9]+\\.(pdf|docx|pptx)")) {
                 return new ClassPathResource(file.storageKey()).getContentAsByteArray();
             }
             if (local && file.storageKey().startsWith("demo/submissions/")) {

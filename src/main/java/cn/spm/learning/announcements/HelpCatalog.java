@@ -30,7 +30,7 @@ public final class HelpCatalog {
         List<Guide> guides = List.of(
                 new Guide("student-materials", "阅读课件", "学生", "课件学习", materials,
                         List.of("选好课程与章节，按标题或文件名搜索课件。",
-                                "打开 PDF 在线翻页、缩放。Word 和 PowerPoint 可下载原件阅读。",
+                                "PDF 可翻页和缩放。DOCX 按手动分页符分段，PPTX 按幻灯片预览。字体、分页和复杂对象可能有差异，核对版式请下载原件。",
                                 "离开时自动记录阅读位置和学习时长。学完一章后，点击「标记本章完成」。")),
                 new Guide("student-assignment", "提交作业", "学生", "我的作业", coursePage("/assignments/student.html"),
                         List.of("核对要求和截止时间，下载作业附件。",
@@ -69,7 +69,7 @@ public final class HelpCatalog {
                         "核对登录名和密码。新注册的账号需等待管理员审核，账号停用或忘记密码请联系管理员。",
                         "/accounts/login.html"),
                 new Faq("material-unavailable", "课件打不开怎么办", "打开课件后没有内容、加载失败或提示无权限。",
-                        "登录后确认已加入这门课，选对章节，再刷新页面。Word 和 PowerPoint 需要下载原件。仍无法打开请联系任课教师。",
+                        "登录后确认已加入这门课，选对章节，再刷新页面。旧版 DOC 和 PPT 仅供下载。其他文档如有内容缺失，请下载原件查看。仍无法打开请联系任课教师。",
                         materials),
                 new Faq("submission-exception", "交卷异常怎么办", "网络中断或提示交卷失败。",
                         "重新进入「答卷与错题」查看交卷状态。已有回执无需再交卷，仍为草稿时请检查答案。状态不明时请保留提示并联系教师。",

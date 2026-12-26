@@ -17,6 +17,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -68,6 +72,57 @@ class MaterialFlowTest {
             .andExpect(content().bytes(bytes));
     }
 
+    private static byte[] document(String part, String xml) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+            zip.write("<Types/>".getBytes(UTF_8));
+            zip.putNextEntry(new ZipEntry(part));
+            zip.write(xml.getBytes(UTF_8));
+        }
+        return bytes.toByteArray();
+    }
+
+    @Test
+    void officePositionsFollowManualBreaksAndSlideOrderWithoutChangingTheOriginal() throws Exception {
+        byte[] word = document("word/document.xml", """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:r><w:t>甲</w:t><w:br/><w:br w:type="page"/><w:t>乙</w:t></w:r></w:p></w:body>
+            </w:document>""");
+        byte[] slides = document("ppt/presentation.xml", """
+            <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+              <p:sldIdLst><p:sldId id="257"/><p:sldId id="256"/><p:sldId id="259"/></p:sldIdLst>
+            </p:presentation>""");
+        for (var part : new MockMultipartFile[]{upload("课堂讲义.DOCX",word),upload("估算.pptx",slides)}) {
+            int count = part.getOriginalFilename().endsWith("DOCX") ? 2 : 3;
+            var material = request(teacher, multipart(CHAPTER).file(part), 201);
+            assertThat(material.path("pageCount").asInt()).isEqualTo(count);
+            long id=material.get("id").asLong(), fileId=material.get("fileId").asLong();
+            download(a,fileId,part.getBytes());
+            request(null,get(FILE+fileId),401);
+            request(admin,get(FILE+fileId),404);
+            String body = "{\"lastMaterialId\":%d,\"fileId\":%d,\"lastPage\":%d}";
+            progress(a,body.formatted(id,fileId,count+1),400);
+            assertThat(progress(a,body.formatted(id,fileId,count),200).path("lastPage").asInt()).isEqualTo(count);
+            db.update("UPDATE materials SET page_count=NULL WHERE id=?",id);
+            progress(b,body.formatted(id,fileId,count-1),200);
+            assertThat(request(a,get(PROGRESS),200).path("lastPage").asInt()).isEqualTo(count);
+            assertThat(db.queryForObject("SELECT page_count FROM materials WHERE id=?", Integer.class,id)).isEqualTo(count);
+        }
+    }
+
+    @Test
+    void rejectInvalidOfficeMarkupAndExternalEntitiesBeforeStoring() throws Exception {
+        int before = db.queryForObject("SELECT COUNT(*) FROM stored_files",Integer.class);
+        for (String xml : new String[]{"<document>", "<bad/>",
+                "<!DOCTYPE document [<!ENTITY x 'ignored'>]><document><body>&x;</body></document>"}) {
+            request(teacher, multipart(CHAPTER).file(upload("损坏.docx",document("word/document.xml",xml))),400);
+        }
+        request(teacher, multipart(CHAPTER).file(upload("空白.pptx",
+                document("ppt/presentation.xml","<presentation><sldIdLst/></presentation>"))),400);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM stored_files", Integer.class)).isEqualTo(before);
+    }
+
     @Test
     void browseByChapterSearchLiteralNamesAndRespectMembership() throws Exception {
         var sections = request(a, get(LIBRARY), 200).path("chapters");
@@ -91,7 +146,27 @@ class MaterialFlowTest {
     }
 
     @Test
+    void bundledCourseDocumentsMatchTheCatalogAndRespectAccessRules() throws Exception {
+        var catalog=request(a,get(CHAPTER),200);
+        assertThat(catalog).hasSize(3);
+        for (var m : catalog) {
+            String name=m.get("originalName").asText();
+            long fileId=m.get("fileId").asLong();
+            String resource="demo/materials/"+fileId+name.substring(name.lastIndexOf('.'));
+            var bytes=new ClassPathResource(resource).getContentAsByteArray();
+            var doc=MaterialDocument.read(upload(name,bytes));
+            assertThat(m.get("contentType").asText()).isEqualTo(doc.type());
+            assertThat(m.get("sizeBytes").asLong()).isEqualTo(bytes.length);
+            assertThat(m.get("pageCount").asInt()).isEqualTo(doc.pages());
+            download(a,fileId,bytes);
+            request(null,get(FILE+fileId),401);
+            http.perform(get("/"+resource)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     void independentUploadsReplacementAndRemovalInvalidateOldLinks() throws Exception {
+        var original = request(a,get(CHAPTER),200);
         var source = "第一份课件".getBytes(UTF_8);
         var other = "另一个章节".getBytes(UTF_8);
         var first = request(teacher, multipart(CHAPTER).file(upload("讲义.md",source)),201);
@@ -118,13 +193,31 @@ class MaterialFlowTest {
         request(teacher,delete(MATERIAL+id).param("fileId",""+current),200);
         request(a,get(FILE+current),404);
         request(teacher,get(FILE+current),404);
-        assertThat(request(a,get(CHAPTER),200)).hasSize(1);
+        assertThat(request(a,get(CHAPTER),200)).isEqualTo(original);
         var p = request(b,get(PROGRESS),200);
         assertThat(p.path("lastMaterialId").isNull()).isTrue();
         assertThat(p.path("studySeconds").asLong()).isEqualTo(18);
         assertThat(p.path("completed").asBoolean()).isTrue();
         assertThat(db.queryForList("SELECT action FROM audit_logs WHERE target_type='MATERIAL' AND target_id=? ORDER BY id",
                 String.class,id)).containsExactly("PUBLISH","UPDATE","DELETE");
+    }
+
+    @Test
+    void scrollFollowsTheStudentAndResetsOnPageChangeAndReplacement() throws Exception {
+        var save = """
+            {"lastMaterialId":1401,"lastPage":1,"fileId":1301,"lastScroll":%d}
+            """;
+        progress(b,save.formatted(10001),400);
+        progress(b,save.formatted(-1),400);
+        progress(b,"{\"lastScroll\":500}",400);
+        assertThat(progress(b,save.formatted(4800),200).path("lastScroll").asInt()).isEqualTo(4800);
+        assertThat(progress(b,"{\"completed\":true}",200).path("lastScroll").asInt()).isEqualTo(4800);
+        assertThat(request(a,get(PROGRESS),200).path("lastScroll").asInt()).isZero();
+        assertThat(progress(b,"{\"lastMaterialId\":1401,\"lastPage\":2}",200).path("lastScroll").asInt()).isZero();
+        progress(b,save.formatted(10000),200);
+        request(teacher,multipart(HttpMethod.PUT,MATERIAL+"1401").file(upload("更正版.md","改版".getBytes(UTF_8)))
+                .param("fileId","1301"),200);
+        assertThat(request(b,get(PROGRESS),200).path("lastScroll").asInt()).isZero();
     }
 
     @Test
@@ -157,6 +250,8 @@ class MaterialFlowTest {
     @Test
     void badInputAndArchivedCoursesNeverWriteFilesOrProgress() throws Exception {
         int before=db.queryForObject("SELECT COUNT(*) FROM stored_files",Integer.class);
+        var materials=db.queryForList("SELECT * FROM materials ORDER BY id");
+        var progress=db.queryForList("SELECT * FROM learning_progress ORDER BY student_id,chapter_id");
         var file=upload("大纲.md","内容".getBytes(UTF_8));
         http.perform(multipart(CHAPTER).file(file).session(teacher.session())).andExpect(status().isForbidden());
         request(a,multipart(CHAPTER).file(file),403);
@@ -170,6 +265,7 @@ class MaterialFlowTest {
         request(teacher,delete(MATERIAL+"1401").param("fileId","1301"),409);
         progress(a,"{\"completed\":false}",409);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM stored_files",Integer.class)).isEqualTo(before);
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM materials",Integer.class)).isOne();
+        assertThat(db.queryForList("SELECT * FROM materials ORDER BY id")).isEqualTo(materials);
+        assertThat(db.queryForList("SELECT * FROM learning_progress ORDER BY student_id,chapter_id")).isEqualTo(progress);
     }
 }

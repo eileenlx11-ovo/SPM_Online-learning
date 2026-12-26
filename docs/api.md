@@ -73,7 +73,7 @@
 | D | GET /me/courses，GET /courses/{courseId}/materials | 本人的在读或任教课程、按章列出的课件及本人进度。按名称检索也可用 `GET /chapters/{chapterId}/materials?q=关键词` |
 | D | POST /chapters/{chapterId}/materials | 教师提交 file 和可选 title，返回课件编号和文件信息 |
 | D | PUT 或 DELETE /materials/{id}?fileId={fileId} | 替换、改名或移除。文件版本已变返回 409 |
-| D | GET 或 PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage、fileId、revision。保存累计值，重复请求不叠加，修改时传读取到的版本号 |
+| D | GET 或 PUT /me/chapters/{chapterId}/progress | completed、studySeconds、lastMaterialId、lastPage、lastScroll、fileId、revision。lastPage 从 1 开始，表示 PDF 页、DOCX 手动分段或 PPTX 幻灯片编号。lastScroll 为页内纵向滚动比例，0 表示顶部，10000 表示底部。保存累计值，重复请求不叠加，修改时传读取到的版本号 |
 | E | POST /courses/{courseId}/assignments | title、description、dueAt（MySQL TIMESTAMP 范围）、maxScore、attachmentFileId。只接受本人为本课程上传的作业附件，返回作业 id |
 | E | PUT /assignments/{assignmentId}/submission | fileId，返回 id、submittedAt。截止后拒绝覆盖 |
 | E | PUT /submissions/{submissionId}/grade | fileId（必填，取自教师打开的提交记录）、score、feedback。文件已替换时返回 409。日志类型为 ASSIGNMENT_GRADE，H 按提交编号读取 |

@@ -25,7 +25,7 @@ import static cn.spm.learning.platform.AuditLog.*;
 class MaterialService {
     record Section(long id, String title, int positionNo, List<Material> materials, Progress progress) {}
     record Library(long courseId, String readerBase, List<Section> chapters) {}
-    record Save(Boolean completed, Long studySeconds, Long lastMaterialId, Integer lastPage, Long fileId, Long revision) {}
+    record Save(Boolean completed, Long studySeconds, Long lastMaterialId, Integer lastPage, Integer lastScroll, Long fileId, Long revision) {}
 
     private final MaterialRepository repo;
     private final CurrentUser current;
@@ -157,11 +157,15 @@ class MaterialService {
         if (input.studySeconds()!=null && (input.studySeconds()<0 || input.studySeconds()>Integer.MAX_VALUE)) {
             throw ApiException.invalid("请检查累计学习时长");
         }
-        if (input.lastMaterialId()==null && (input.lastPage()!=null || input.fileId()!=null)) {
+        if (input.lastScroll()!=null && (input.lastScroll()<0 || input.lastScroll()>10000)) {
+            throw ApiException.invalid("请检查页内阅读位置");
+        }
+        if (input.lastMaterialId()==null && (input.lastPage()!=null || input.lastScroll()!=null || input.fileId()!=null)) {
             throw ApiException.invalid("请指定阅读的课件");
         }
         Long material=old.lastMaterialId();
         Integer page=old.lastPage();
+        int scroll=old.lastScroll();
         if (input.lastMaterialId()!=null) {
             var m=repo.list(chapter).stream().filter(item -> item.id()==input.lastMaterialId()).findFirst()
                     .orElseThrow(() -> ApiException.invalid("课件不属于该章节"));
@@ -170,15 +174,23 @@ class MaterialService {
             }
             material=m.id();
             page=input.lastPage();
-            if (page!=null && (page<1 || m.pageCount()==null || page>m.pageCount())) {
-                throw ApiException.invalid("请检查 PDF 页码");
+            Integer count=m.pageCount();
+            if (page!=null && count==null && m.contentType().startsWith("application/vnd.openxmlformats-officedocument.")) {
+                var meta=files.find(m.fileId()).orElseThrow(() -> ApiException.invalid("课件已不可用"));
+                count=MaterialDocument.officePages(files.load(meta),m.contentType().endsWith(".document"));
+                repo.recordPageCount(m.id(),m.fileId(),count);
             }
-            if (page==null && m.pageCount()!=null) page=1;
+            if (page!=null && (page<1 || count==null || page>count)) {
+                throw ApiException.invalid("请检查阅读位置是否在课件范围内");
+            }
+            if (page==null && count!=null) page=1;
+            boolean same=Objects.equals(material,old.lastMaterialId()) && Objects.equals(page,old.lastPage());
+            scroll=Objects.requireNonNullElse(input.lastScroll(),same ? old.lastScroll() : 0);
         }
         // 时长是本章的累计秒数。原样重试和较早的计时请求不会重复累加，也不能覆盖新位置。
         long seconds=Math.max(old.studySeconds(), Objects.requireNonNullElse(input.studySeconds(),0L));
         boolean completed=Objects.requireNonNullElse(input.completed(),old.completed());
-        var next=new Progress(chapter,completed,seconds,material,page,old.revision(),old.updatedAt());
+        var next=new Progress(chapter,completed,seconds,material,page,scroll,old.revision(),old.updatedAt());
         if (old.equals(next)) return old;
         if (input.revision()!=null && input.revision()!=old.revision()) {
             throw ApiException.conflict("其他页面已更新本章进度，请刷新后继续");

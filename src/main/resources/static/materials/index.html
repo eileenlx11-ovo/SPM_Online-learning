@@ -51,6 +51,7 @@
               <button id="delete" class="button-small danger" hidden>删除</button>
             </div>
           </div>
+          <p id="preview-info" hidden role="status"></p>
           <div id="pdf-tools" hidden>
             <div class="tools">
               <button id="prev" aria-label="上一页">‹</button>
@@ -81,7 +82,7 @@
         <label><span id="choose-label"></span>
           <input type="file" id="file" accept=".pdf,.docx,.doc,.pptx,.ppt,.md,.markdown">
         </label>
-        <small>支持 PDF、Word、PowerPoint 和 Markdown，单个文件不超过 30 MB。</small>
+        <small>支持 PDF、Word、PowerPoint 和 Markdown，单个文件不超过 30 MB。DOCX 和 PPTX 提供简化预览，DOC 和 PPT 仅供下载。</small>
       </div>
       <p id="editor-notice" role="alert" hidden></p>
       <div class="dialog-actions">

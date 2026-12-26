@@ -7,7 +7,7 @@ const editor = $('editor');
 const editForm = $('editor-form');
 const query = new URLSearchParams(location.search);
 let session, teacher, library, section, file, tracking, edit, version = 0, saving = false;
-let courseId = getCourseId();
+let courseId = getCourseId(), scrollSave;
 const label = chapter => '第 ' + chapter.positionNo + ' 章　' + chapter.title;
 const size = length => length < 1024 ? length + ' B' : length < 1048576
   ? (length / 1024).toFixed(1) + ' KB' : (length / 1048576).toFixed(1) + ' MB';
@@ -17,6 +17,7 @@ function identityChanged() {
   version++;
   tracking?.clock.active(false);
   tracking = null;
+  clearTimeout(scrollSave);
   closeDocument();
   editor.close();
   document.body.hidden = true;
@@ -52,7 +53,8 @@ function flush(t = tracking) {
   const payload = {completed:t.complete, studySeconds:t.clock.seconds(), revision:old.revision};
   if (t.position) Object.assign(payload,t.position);
   const unchanged = payload.studySeconds === old.studySeconds && payload.completed === old.completed &&
-    (!t.position || (old.lastMaterialId === payload.lastMaterialId && old.lastPage === payload.lastPage));
+    (!t.position || (old.lastMaterialId === payload.lastMaterialId && old.lastPage === payload.lastPage &&
+      old.lastScroll === payload.lastScroll));
   if (unchanged) return;
   const actor = session;
   t.sending = api('/me/chapters/' + t.section.id + '/progress', {
@@ -86,6 +88,7 @@ function flush(t = tracking) {
   return t.sending;
 }
 function stopReading() {
+  clearTimeout(scrollSave);
   if (!tracking) return;
   tracking.reading = false;
   updateClock();
@@ -168,15 +171,17 @@ async function select(c, requested, scroll = false) {
   renderContents();
   if (!file) return;
   $('file-title').textContent = file.title;
-  $('file-meta').textContent = file.originalName + ' · ' + size(file.sizeBytes) + (file.pageCount ? ' · ' + file.pageCount + ' 页' : '');
+  $('file-meta').textContent = file.originalName + ' · ' + size(file.sizeBytes) + (file.pageCount ? ' · ' + file.pageCount + (/\.docx$/i.test(file.originalName) ? ' 段' : ' 页') : '');
   if (scroll && matchMedia('(max-width:850px)').matches) $('document').scrollIntoView({block:'start'});
-  const start = p?.lastMaterialId === file.id ? p.lastPage : 1;
-  openDocument(file,start,library.readerBase,page => {
+  const start = p?.lastMaterialId === file.id ? p : null;
+  openDocument(file,start,library.readerBase,(page,offset,scrollOnly) => {
     if (seq !== version || !tracking) return;
     tracking.reading = page !== undefined;
-    if (tracking.reading) tracking.position = {lastMaterialId:file.id,fileId:file.fileId,lastPage:page};
+    if (tracking.reading) tracking.position = {lastMaterialId:file.id,fileId:file.fileId,lastPage:page,lastScroll:offset};
     updateClock();
-    flush();
+    clearTimeout(scrollSave);
+    if (scrollOnly) scrollSave = setTimeout(() => flush(),450);
+    else flush();
   }, error => { if (error.status) fail(error); });
 }
 

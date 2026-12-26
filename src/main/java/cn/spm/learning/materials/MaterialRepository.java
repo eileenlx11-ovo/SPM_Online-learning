@@ -14,8 +14,8 @@ class MaterialRepository {
     record Material(long id, long chapterId, long fileId, String title, String originalName,
                     String contentType, long sizeBytes, Integer pageCount) {}
     record Progress(long chapterId, boolean completed, long studySeconds, Long lastMaterialId,
-                    Integer lastPage, long revision, Instant updatedAt) {
-        static Progress empty(long chapter) { return new Progress(chapter,false,0,null,null,0,null); }
+                    Integer lastPage, int lastScroll, long revision, Instant updatedAt) {
+        static Progress empty(long chapter) { return new Progress(chapter,false,0,null,null,0,0,null); }
     }
 
     private static final String FILES = """
@@ -67,9 +67,14 @@ class MaterialRepository {
                 .params(file,title,pages,id).update();
     }
 
+    void recordPageCount(long id, long file, int pages) {
+        db.sql("UPDATE materials SET page_count=? WHERE id=? AND file_id=? AND page_count IS NULL")
+                .params(pages,id,file).update();
+    }
+
     void clearPositions(long id) {
         db.sql("""
-            UPDATE learning_progress SET last_material_id=NULL,last_page=NULL,revision=revision+1
+            UPDATE learning_progress SET last_material_id=NULL,last_page=NULL,last_scroll=0,revision=revision+1
             WHERE last_material_id=?
             """).param(id).update();
     }
@@ -80,7 +85,7 @@ class MaterialRepository {
 
     List<Progress> progressForCourse(long student, long course) {
         return db.sql("""
-                SELECT p.chapter_id,p.completed,p.study_seconds,p.last_material_id,p.last_page,p.revision,p.updated_at
+                SELECT p.chapter_id,p.completed,p.study_seconds,p.last_material_id,p.last_page,p.last_scroll,p.revision,p.updated_at
                 FROM learning_progress p JOIN chapters c ON c.id=p.chapter_id
                 WHERE p.student_id=? AND c.course_id=?
                 """).params(student,course).query(Progress.class).list();
@@ -88,20 +93,20 @@ class MaterialRepository {
 
     Progress progress(long student, long chapter) {
         return db.sql("""
-                SELECT chapter_id,completed,study_seconds,last_material_id,last_page,revision,updated_at
+                SELECT chapter_id,completed,study_seconds,last_material_id,last_page,last_scroll,revision,updated_at
                 FROM learning_progress WHERE student_id=? AND chapter_id=?
                 """).params(student,chapter).query(Progress.class).optional().orElseGet(() -> Progress.empty(chapter));
     }
 
     void save(long student, Progress p) {
         int updated = db.sql("""
-                UPDATE learning_progress SET completed=?,study_seconds=?,last_material_id=?,last_page=?,
+                UPDATE learning_progress SET completed=?,study_seconds=?,last_material_id=?,last_page=?,last_scroll=?,
                     revision=revision+1,updated_at=CURRENT_TIMESTAMP(3)
                 WHERE student_id=? AND chapter_id=?
-                """).params(p.completed(),p.studySeconds(),p.lastMaterialId(),p.lastPage(),student,p.chapterId()).update();
+                """).params(p.completed(),p.studySeconds(),p.lastMaterialId(),p.lastPage(),p.lastScroll(),student,p.chapterId()).update();
         if (updated == 0) db.sql("""
-                INSERT INTO learning_progress(student_id,chapter_id,completed,study_seconds,last_material_id,last_page,revision,updated_at)
-                VALUES(?,?,?,?,?,?,1,CURRENT_TIMESTAMP(3))
-                """).params(student,p.chapterId(),p.completed(),p.studySeconds(),p.lastMaterialId(),p.lastPage()).update();
+                INSERT INTO learning_progress(student_id,chapter_id,completed,study_seconds,last_material_id,last_page,last_scroll,revision,updated_at)
+                VALUES(?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP(3))
+                """).params(student,p.chapterId(),p.completed(),p.studySeconds(),p.lastMaterialId(),p.lastPage(),p.lastScroll()).update();
     }
 }

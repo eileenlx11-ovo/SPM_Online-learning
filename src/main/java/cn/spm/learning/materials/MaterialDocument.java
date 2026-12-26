@@ -5,11 +5,16 @@ import cn.spm.learning.files.UploadRules;
 import org.apache.pdfbox.Loader;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -34,9 +39,9 @@ record MaterialDocument(String name, String type, byte[] bytes, Integer pages) {
                 }
                 case "docx", "pptx" -> {
                     boolean word = ext.equals("docx");
-                    requireOfficePackage(bytes, word ? "word/document.xml" : "ppt/presentation.xml");
+                    int count = officePages(bytes,word);
                     String kind = word ? "wordprocessingml.document" : "presentationml.presentation";
-                    yield new MaterialDocument(name, "application/vnd.openxmlformats-officedocument." + kind, bytes, null);
+                    yield new MaterialDocument(name, "application/vnd.openxmlformats-officedocument." + kind, bytes, count);
                 }
                 case "doc", "ppt" -> {
                     byte[] ole = {(byte)0xd0,(byte)0xcf,0x11,(byte)0xe0,(byte)0xa1,(byte)0xb1,0x1a,(byte)0xe1};
@@ -71,26 +76,76 @@ record MaterialDocument(String name, String type, byte[] bytes, Integer pages) {
         return false;
     }
 
-    // 不解压到磁盘。限制实际解压量，避免把改了扩展名的压缩包当作课件。
-    private static void requireOfficePackage(byte[] bytes, String expected) throws IOException {
-        boolean manifest = false, body = false;
-        int count = 0;
+    // 只解析正文索引，不落盘、不执行文档内的指令或加载它引用的资源。
+    static int officePages(byte[] bytes, boolean word) {
+        String expected = word ? "word/document.xml" : "ppt/presentation.xml";
+        boolean manifest = false;
+        var names = new HashSet<String>();
+        var body = new ByteArrayOutputStream();
         long total = 0;
         byte[] buffer = new byte[8192];
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             for (ZipEntry entry; (entry=zip.getNextEntry())!=null;) {
-                if (++count > 10000) throw invalidDocument();
+                String name = entry.getName();
+                if (names.size() >= 10000 || !names.add(name)) throw invalidDocument();
+                boolean isBody = expected.equals(name);
                 int n;
                 while ((n=zip.read(buffer))!=-1) {
                     total += n;
                     if (total > 256L*1024*1024) throw invalidDocument();
+                    if (isBody) {
+                        if (body.size()+n > 16*1024*1024) throw invalidDocument();
+                        body.write(buffer,0,n);
+                    }
                 }
-                if (entry.getSize() <= 0) continue;
-                manifest |= entry.getName().equals("[Content_Types].xml");
-                body |= entry.getName().equals(expected);
-                if (manifest && body) return;
+                manifest |= name.equals("[Content_Types].xml") && entry.getSize()>0;
             }
+            if (!manifest || body.size()==0) throw invalidDocument();
+            return countPages(body.toByteArray(),word);
+        } catch (IOException | XMLStreamException | IllegalArgumentException ex) {
+            throw invalidDocument();
         }
-        throw invalidDocument();
+    }
+
+    // 与浏览器一致，Word 只按正文的显式分页符分段，不猜测自动排版后的页码。
+    private static int countPages(byte[] body, boolean word) throws XMLStreamException {
+        var factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD,false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
+        var reader = factory.createXMLStreamReader(new ByteArrayInputStream(body));
+        int depth = 0, hidden = 0, pages = 0;
+        boolean inContent = false;
+        try {
+            while (reader.hasNext()) {
+                int event = reader.next();
+                if (event == XMLStreamConstants.DTD) throw invalidDocument();
+                if (event == XMLStreamConstants.END_ELEMENT) {
+                    if (depth == 2) inContent = false;
+                    if (depth == hidden) hidden = 0;
+                    depth--;
+                    continue;
+                }
+                if (event != XMLStreamConstants.START_ELEMENT) continue;
+                String tag = reader.getLocalName();
+                if (++depth > 128) throw invalidDocument();
+                if (depth == 1 && !tag.equals(word ? "document" : "presentation")) throw invalidDocument();
+                if (depth == 2 && tag.equals(word ? "body" : "sldIdLst")) {
+                    inContent = true;
+                    if (word) pages = 1;
+                }
+                if (!inContent || hidden!=0) continue;
+                if (word) {
+                    if (tag.equals("tbl") || tag.equals("drawing") || tag.equals("del") || tag.equals("pict")
+                            || tag.equals("txbxContent") || tag.equals("AlternateContent")) hidden = depth;
+                    if (tag.equals("br") && "page".equals(reader.getAttributeValue(reader.getNamespaceURI(),"type"))) pages++;
+                } else if (depth == 3 && tag.equals("sldId")) {
+                    pages++;
+                }
+            }
+        } finally {
+            reader.close();
+        }
+        if (pages < 1) throw invalidDocument();
+        return pages;
     }
 }

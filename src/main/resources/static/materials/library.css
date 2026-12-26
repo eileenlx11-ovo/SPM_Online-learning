@@ -52,7 +52,11 @@ h2, h3, #file-meta, #destination, #chapters { overflow-wrap: anywhere; }
 #viewer { overflow: auto; background: #dce6e3; padding: 14px; max-height: max(490px, 75dvh); min-height: 220px; }
 #viewer canvas { display: block; margin: 0 auto; box-shadow: 0 3px 14px #17322f22; }
 #viewer pre { background: var(--surface-strong); margin: 0; padding: 20px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-#viewer p { text-align: center; padding: 42px 10px; }
+#viewer > p { text-align: center; padding: 42px 10px; color:#23423f; }
+#preview-info { margin:0; padding:10px 16px; background:var(--surface-strong); font-size:14px; line-height:1.6; }
+@media (prefers-color-scheme: dark) {
+  #viewer > p { color:#dbefea; }
+}
 #viewer:focus-visible { outline: 3px solid var(--teal); outline-offset: -3px; }
 #fields { display: grid; gap: 15px; }
 #fields input { margin-top: 6px; }

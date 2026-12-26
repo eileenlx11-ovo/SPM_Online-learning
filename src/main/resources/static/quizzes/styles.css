@@ -850,10 +850,6 @@ dialog.modal::backdrop {
   font-size: 12px;
 }
 
-.pick-meta .dot {
-  color: #c4d1ce;
-}
-
 .points-field {
   display: flex;
   align-items: center;
@@ -1093,7 +1089,7 @@ dialog.modal::backdrop {
 }
 
 .attempt-card .chevron {
-  color: #b5c4c1;
+  color: var(--muted);
   font-size: 18px;
   flex: none;
 }

@@ -1,4 +1,4 @@
--- 仅供空的开发库使用。示例账号没有密码，三页中文课件随应用提供。
+-- 仅供空的开发库使用。示例账号没有密码，随应用提供 PDF、Word 和演示文稿示例。
 INSERT INTO users (id, login_name, display_name, role, status, password_hash) VALUES
     (1, 'demo-admin', '管理员', 'ADMIN', 'ACTIVE', NULL),
     (2, 'demo-teacher', '示例教师', 'TEACHER', 'ACTIVE', NULL),
@@ -21,9 +21,13 @@ INSERT INTO audit_logs (actor_id, action, target_type, target_id, success, creat
 INSERT INTO stored_files (id, uploaded_by, original_name, storage_key, content_type, size_bytes) VALUES
     (1301, 2, '工作分解结构.pdf', 'demo/materials/1301.pdf', 'application/pdf', 28338),
     (1302, 101, '作业.pdf', 'demo/submissions/1302.pdf', 'application/pdf', 2048),
-    (1303, 102, '作业.pdf', 'demo/submissions/1303.pdf', 'application/pdf', 3072);
+    (1303, 102, '作业.pdf', 'demo/submissions/1303.pdf', 'application/pdf', 3072),
+    (1304, 2, '验收条件练习.docx', 'demo/materials/1304.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 71433),
+    (1305, 2, '工作包估算示例.pptx', 'demo/materials/1305.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 68556);
 INSERT INTO materials (id, chapter_id, file_id, title, position_no, page_count) VALUES
-    (1401, 1101, 1301, '工作分解结构', 1, 3);
+    (1401, 1101, 1301, '工作分解结构', 1, 3),
+    (1402, 1101, 1304, '验收条件练习', 2, 2),
+    (1403, 1101, 1305, '工作包估算示例', 3, 4);
 INSERT INTO learning_progress (student_id, chapter_id, completed, study_seconds, last_material_id, last_page) VALUES
     (101, 1101, TRUE, 360, 1401, 3),
     (102, 1101, FALSE, 0, NULL, NULL);
