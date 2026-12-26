@@ -58,3 +58,10 @@
   .question textarea { background:#142726; border-color:var(--line); }
   .option:has(input:checked) { background:#174539; }
 }
+
+.question .answer-instruction { margin:0 0 10px; color:var(--muted); font-size:14px; line-height:1.6; }
+.question input.fill-answer {
+  font:inherit; color:inherit; border:1px solid var(--line); border-radius:8px;
+  padding:12px 14px; display:block; box-sizing:border-box; width:100%; min-width:0; background:transparent;
+}
+.question input.fill-answer::placeholder { color:var(--muted); opacity:1; }

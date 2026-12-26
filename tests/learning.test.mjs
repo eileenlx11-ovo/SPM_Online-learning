@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { displayValue, responseValue } from '../src/main/resources/static/site/answers.mjs';
 import { StudyClock, recentSection, matches, duration } from '../src/main/resources/static/materials/progress.mjs';
 import { statusText, pending, selectAttempts } from '../src/main/resources/static/site/quiz-state.mjs';
 
@@ -59,4 +60,22 @@ test('零分已批答卷不进待批列表，多道简答批完后切换到下�
   assert.equal(selectAttempts(all,'pending',2).selected,c);
   c.pendingCount=0; c.status='GRADED';
   assert.deepEqual(selectAttempts(all,'pending',3),{rows:[],selected:undefined});
+});
+
+test('同名多选框完整保存并逐项回显，未答不计入已作答', () => {
+  const data = new FormData();
+  assert.equal(responseValue(data,'q-1','MULTIPLE'),'');
+  data.append('q-1','A');
+  data.append('q-1','C');
+  data.append('q-2','TRUE');
+  assert.equal(responseValue(data,'q-1','MULTIPLE'),'A,C');
+  assert.equal(responseValue(data,'q-2','TRUE_FALSE'),'TRUE');
+  assert.equal(displayValue('MULTIPLE','A,C',['甲','乙','丙']),'A · 甲、C · 丙');
+});
+
+test('填空答案按文本显示，只有判断题才把 TRUE 换成正确', () => {
+  assert.equal(displayValue('FILL','TRUE'),'TRUE');
+  assert.equal(displayValue('TRUE_FALSE','TRUE'),'正确');
+  assert.equal(displayValue('FILL','WBS\n工作分解结构'),'WBS 或 工作分解结构');
+  assert.equal(displayValue('FILL','  '),'未作答');
 });

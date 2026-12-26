@@ -1,4 +1,5 @@
 import { renderNav, setCourse, courseLink } from "/site/navigation.js";
+import { labels } from '/site/answers.mjs';
 let account;
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -43,11 +44,11 @@ export function formatDateTime(value) {
 }
 
 export function typeLabel(type) {
-  return { SINGLE: '单选题', TRUE_FALSE: '判断题', SHORT: '简答题' }[type] || type;
+  return labels[type] || type;
 }
 
 export function typeClass(type) {
-  return { SINGLE: 'single', TRUE_FALSE: 'tf', SHORT: 'short' }[type] || '';
+  return { SINGLE: 'single', MULTIPLE:'single', TRUE_FALSE: 'tf', FILL:'tf', SHORT: 'short' }[type] || '';
 }
 
 export function difficultyLabel(difficulty) {

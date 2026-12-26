@@ -1,3 +1,4 @@
+import { displayValue } from '/site/answers.mjs';
 import {
   $, $$, api, esc, showMessage, typeLabel, typeClass, statusLabel, statusClass,
   formatPoints, formatDateTime, requireTeacher, selectCourse
@@ -207,19 +208,9 @@ async function loadAttemptDetail(attemptId) {
   }
 }
 
-function displayAnswer(text, type) {
-  if (text == null || String(text).trim() === '') return '未作答';
-  if (type === 'TRUE_FALSE') {
-    const value = String(text).trim().toUpperCase();
-    if (value === 'TRUE') return '正确';
-    if (value === 'FALSE') return '错误';
-  }
-  return String(text);
-}
-
 function standardAnswer(answer) {
   if (answer.correctAnswer == null || answer.correctAnswer === '') return '—';
-  return displayAnswer(answer.correctAnswer, answer.type);
+  return displayValue(answer.type, answer.correctAnswer);
 }
 
 function objectiveCard(answer, index) {
@@ -239,7 +230,7 @@ function objectiveCard(answer, index) {
         <span class="points-badge">满分 ${formatPoints(answer.points)} 分</span>
       </div>
       <div class="objective-row">
-        <span class="answer-chip">学生作答 <strong>${esc(displayAnswer(answer.answerText, answer.type))}</strong></span>
+        <span class="answer-chip">学生作答 <strong>${esc(displayValue(answer.type, answer.answerText))}</strong></span>
         <span class="answer-chip">标准答案 <strong>${esc(standardAnswer(answer))}</strong></span>
         ${resultBadge}
         <span class="answer-chip">得分 <strong>${graded ? formatPoints(answer.score) : '—'}</strong> / ${formatPoints(answer.points)} 分</span>

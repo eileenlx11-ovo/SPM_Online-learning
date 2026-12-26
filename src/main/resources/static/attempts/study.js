@@ -1,10 +1,10 @@
+import { labels, instructions, responseValue, displayValue } from '/site/answers.mjs';
 import { renderNav, courseLink } from "/site/navigation.js";
 import { initialCourse, matchesCourse, studyUrl } from './course-url.mjs';
 import { el, answerFields } from '/site/question.js';
 import { statusText } from '/site/quiz-state.mjs';
 
 const $ = (id) => document.getElementById(id);
-const labels = { SINGLE: '单选题', TRUE_FALSE: '判断题', SHORT: '简答题' };
 let account;
 function gradesLink(quizId, attemptId) {
   const link = el('a', '查看成绩', 'grade-link');
@@ -197,8 +197,9 @@ async function requirements(quiz) {
   for (const [type, item] of counts)
     list.append(el('li', labels[type] + '：' + item.count + ' 题，共 ' + item.points + ' 分'));
   card.append(list);
+  for (const type of counts.keys()) if (instructions[type]) card.append(el('p',instructions[type],'muted'));
   card.append(
-    el('p', '答案会自动暂存，也可手动保存；交卷后客观题自动判分，简答题等待教师批改。', 'muted')
+    el('p', '答案会自动暂存，也可手动保存。交卷后客观题自动判分，简答题等待教师批改。', 'muted')
   );
   if (data.courseArchived) card.append(el('p', '本课程已归档，仅可查看已有答卷。', 'muted'));
   else if (data.gradesPublished) card.append(el('p', '成绩已发布，仅可查看已有答卷。', 'muted'));
@@ -307,9 +308,10 @@ async function openPaper(id) {
 }
 function currentAnswers() {
   const form = $('paper-form');
+  const values = new FormData(form);
   return paper.questions.map((q) => ({
     questionId: q.questionId,
-    answerText: form.elements.namedItem('q-' + q.questionId)?.value || ''
+    answerText: responseValue(values,'q-' + q.questionId,q.type)
   }));
 }
 function updateAnswered() {
@@ -409,20 +411,17 @@ async function loadWrong() {
     form.onsubmit = (event) => event.preventDefault();
     const question = { ...q, answerText: '' };
     form.append(answerFields(question, 'practice-' + q.questionId, false));
-    const original =
-      q.type === 'TRUE_FALSE'
-        ? { TRUE: '正确', FALSE: '错误' }[q.answerText] || '未作答'
-        : q.answerText || '未作答';
+    const original = displayValue(q.type,q.answerText);
     const feedback = el('p');
     feedback.hidden = true;
     feedback.setAttribute('role', 'status');
     const actions = el('div', null, 'actions');
     actions.append(
       button('检查答案', async () => {
-        const value = form.elements.namedItem('practice-' + q.questionId)?.value || '';
-        if (!value) {
+        const value = responseValue(new FormData(form),'practice-' + q.questionId,q.type);
+        if (!value.trim()) {
           feedback.className = 'feedback incorrect';
-          feedback.textContent = '请先选择一个练习答案。';
+          feedback.textContent = '请先作答。';
           feedback.hidden = false;
           return;
         }

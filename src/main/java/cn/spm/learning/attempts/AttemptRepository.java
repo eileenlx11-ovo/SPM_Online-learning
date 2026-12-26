@@ -173,7 +173,7 @@ class AttemptRepository {
                 JOIN answers s ON s.attempt_id = a.id
                 JOIN quiz_questions q ON q.quiz_id = a.quiz_id AND q.question_id = s.question_id
                 WHERE a.student_id = ? AND a.status = 'GRADED' AND a.graded_at <= p.published_at AND z.status = 'PUBLISHED'
-                    AND q.type IN ('SINGLE','TRUE_FALSE')
+                    AND q.type <> 'SHORT'
                     AND s.score < q.points
                     AND NOT EXISTS (SELECT 1 FROM quiz_questions qq LEFT JOIN answers aa
                         ON aa.attempt_id = a.id AND aa.question_id = qq.question_id
@@ -212,7 +212,7 @@ class AttemptRepository {
                 JOIN answers s ON s.attempt_id = w.attempt_id AND s.question_id = w.question_id
                 JOIN quiz_questions q ON q.quiz_id = a.quiz_id AND q.question_id = w.question_id
                 WHERE w.student_id = ? AND a.student_id = w.student_id AND a.status = 'GRADED' AND a.graded_at <= p.published_at AND z.status = 'PUBLISHED'
-                    AND q.type IN ('SINGLE','TRUE_FALSE')
+                    AND q.type <> 'SHORT'
                     AND s.score < q.points
                     AND NOT EXISTS (SELECT 1 FROM quiz_questions qq LEFT JOIN answers aa
                         ON aa.attempt_id = a.id AND aa.question_id = qq.question_id

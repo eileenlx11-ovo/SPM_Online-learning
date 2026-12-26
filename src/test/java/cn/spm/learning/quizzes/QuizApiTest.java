@@ -454,6 +454,74 @@ class QuizApiTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void multipleAndFillAreCheckedFromThePublishedSnapshotIncludingPractice() throws Exception {
+        String multi = """
+                {"type":"MULTIPLE","difficulty":"EASY","knowledgePoint":"范围","content":"选择工作分解的用途",
+                 "options":["分配责任","跳过测试","估算工作量"],"correctAnswer":"C,A"}
+                """;
+        String fill = """
+                {"type":"FILL","difficulty":"MEDIUM","knowledgePoint":"范围","content":"工作分解结构简称____",
+                 "correctAnswer":"WBS\\nWork Breakdown Structure"}
+                """;
+        for (String key : List.of("C", "A,A", "A,D", "A,,C", " ")) {
+            expectBadQuestion(multi.replace("C,A", key));
+        }
+        expectBadQuestion(fill.replace("WBS\\nWork Breakdown Structure"," "));
+        long m = createQuestion(multi);
+        long f = createQuestion(fill);
+        String quiz = "/api/v1/quizzes/" + createQuiz(1001, quizBody("范围自测",List.of(
+                Map.of("questionId",m,"points",60),Map.of("questionId",f,"points",40))));
+        mvc.perform(write(teacher,post(quiz+"/publish"))).andExpect(status().isOk());
+        mvc.perform(write(teacher,patch("/api/v1/questions/"+f)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"correctAnswer\":\"修改后的答案\"}")).andExpect(status().isOk());
+        mvc.perform(get(quiz+"/questions").session(student.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].type").value("MULTIPLE"))
+                .andExpect(jsonPath("$.data[1].type").value("FILL"))
+                .andExpect(jsonPath("$.data[0].correctAnswer").doesNotExist())
+                .andExpect(jsonPath("$.data[1].correctAnswer").doesNotExist());
+        long a = submitPair(student,quiz,m,f,"C,A","  ｗＢｓ　");
+        long b = submitPair(studentB,quiz,m,f,"A","WB");
+        mvc.perform(get("/api/v1/me/grades/"+b+"/mistakes").session(studentB.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(write(teacher,post(quiz+"/grades/publish"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/me/grades/"+a).session(student.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalScore").value(100));
+        mvc.perform(get("/api/v1/me/grades/"+b+"/mistakes").session(studentB.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].correctAnswer").value("A,C"))
+                .andExpect(jsonPath("$.data[1].correctAnswer").value("WBS\nWork Breakdown Structure"));
+        for (var practice : Map.of(m,"A,C",f,"work breakdown structure").entrySet()) {
+            mvc.perform(write(studentB,post("/api/v1/me/wrong-questions/"+practice.getKey()+"/practice"))
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("answerText",practice.getValue()))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
+        }
+        mvc.perform(get("/api/v1/me/grades/"+b).session(studentB.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalScore").value(0));
+    }
+
+    private long submitPair(TestAccounts actor,String quiz,long multi,long fill,String selected,String typed) throws Exception {
+        var start = mvc.perform(write(actor,post(quiz+"/attempts"))).andExpect(status().isOk())
+                .andReturn().getResponse();
+        long id = json.readTree(start.getContentAsByteArray()).path("data").path("id").asLong();
+        String path = "/api/v1/me/attempts/"+id;
+        String revision = "X-Draft-Revision";
+        for (String invalid : List.of("A,A","A,D")) {
+            var body = Map.of("answers",List.of(Map.of("questionId",multi,"answerText",invalid)));
+            mvc.perform(write(actor,put(path+"/answers")).header(revision,0).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsBytes(body))).andExpect(status().isBadRequest());
+        }
+        var body = Map.of("answers",List.of(Map.of("questionId",multi,"answerText",selected),
+                Map.of("questionId",fill,"answerText",typed)));
+        mvc.perform(write(actor,put(path+"/answers")).header(revision,0).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(body))).andExpect(status().isOk());
+        mvc.perform(get(path+"/paper").session(actor.session())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.questions[1].answerText").value(typed));
+        mvc.perform(write(actor,post(path+"/submit")).header(revision,1))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("GRADED"));
+        return id;
+    }
+
     private MockHttpServletRequestBuilder write(TestAccounts client, MockHttpServletRequestBuilder builder) {
         return builder.session(client.session()).header("X-CSRF-Token", client.csrf());
     }

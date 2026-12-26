@@ -25,7 +25,7 @@
     <div class="page-head">
       <div>
         <h1>题库管理</h1>
-        <p class="page-sub">维护课程题目，支持单选、判断、简答三类题型，可按章节、题型、难度和知识点筛选。</p>
+        <p class="page-sub">维护课程题目，支持单选、多选、判断、填空和简答题，可按章节、题型、难度和知识点筛选。</p>
       </div>
       <div class="page-actions">
         <label class="inline-field">课程
@@ -44,7 +44,9 @@
           <select id="q-type">
             <option value="">全部题型</option>
             <option value="SINGLE">单选题</option>
+            <option value="MULTIPLE">多选题</option>
             <option value="TRUE_FALSE">判断题</option>
+            <option value="FILL">填空题</option>
             <option value="SHORT">简答题</option>
           </select>
         </label>
@@ -93,7 +95,9 @@
         <span class="field-label">题型 <span class="req">*</span></span>
         <div class="segmented" id="question-type-tabs" role="group" aria-label="选择题型">
           <button type="button" data-type="SINGLE" class="active">单选题</button>
+          <button type="button" data-type="MULTIPLE">多选题</button>
           <button type="button" data-type="TRUE_FALSE">判断题</button>
+          <button type="button" data-type="FILL">填空题</button>
           <button type="button" data-type="SHORT">简答题</button>
         </div>
       </div>
@@ -122,10 +126,16 @@
 
       <div class="field" id="single-options-field">
         <span class="field-label">选项与正确答案 <span class="req">*</span></span>
-        <p class="field-hint">填写 2 到 26 个选项，点击选项左侧的圆圈设为正确答案。</p>
+        <p class="field-hint" id="option-instructions"></p>
         <div id="option-rows"></div>
         <button type="button" class="btn-ghost btn-sm" id="option-add">＋ 添加选项</button>
       </div>
+
+      <label class="field" id="fill-answer-field" hidden>
+        <span class="field-label">可接受的答案 <span class="req">*</span></span>
+        <span class="field-hint">每题一空。每行一个答案，最多 20 行。忽略首尾空格、英文字母大小写和全半角差异。</span>
+        <textarea id="fill-answers" rows="3" placeholder="例如 WBS，其他可接受的写法请另起一行"></textarea>
+      </label>
 
       <div class="field" id="tf-answer-field" hidden>
         <span class="field-label">正确答案 <span class="req">*</span></span>

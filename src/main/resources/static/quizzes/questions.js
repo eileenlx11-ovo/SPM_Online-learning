@@ -3,6 +3,8 @@ import {
   numberOrNull, requireTeacher, selectCourse, loadTeacherCourses, loadChapters, chapterTitle, stripOptionPrefix
 } from './common.js';
 
+import { displayValue } from '/site/answers.mjs';
+const choice = type => type === 'SINGLE' || type === 'MULTIPLE';
 let courseVersion = 0;
 const state = {
   courseId: null,
@@ -107,15 +109,16 @@ function filteredQuestions() {
 }
 
 function optionPreview(question) {
-  if (question.type !== 'SINGLE' || !Array.isArray(question.options) || !question.options.length) return '';
+  if (!choice(question.type) || !Array.isArray(question.options) || !question.options.length) return '';
   const items = question.options.map((option, index) =>
     `${String.fromCharCode(65 + index)}. ${stripOptionPrefix(option)}`);
   return `<div class="stem-sub">${esc(items.join('　'))}</div>`;
 }
 
 function answerCell(question) {
-  if (question.type === 'SINGLE' && question.correctAnswer) {
-    return `<span class="answer-pill">${esc(question.correctAnswer)}</span>`;
+  if (question.type === 'FILL') return `<span class="fill-keys">${esc(displayValue(question.type,question.correctAnswer))}</span>`;
+  if (choice(question.type) && question.correctAnswer) {
+    return `<span class="answer-pill">${esc(displayValue(question.type,question.correctAnswer))}</span>`;
   }
   if (question.type === 'TRUE_FALSE') {
     return question.correctAnswer === 'TRUE'
@@ -181,7 +184,11 @@ function renumberOptions() {
   const rows = $$('#option-rows .option-row');
   rows.forEach((row, index) => {
     row.querySelector('.opt-letter').textContent = String.fromCharCode(65 + index);
-    row.querySelector('input[type="radio"]').value = String(index);
+    const input = row.querySelector('[name="correct-option"]');
+    input.value = String(index);
+    const letter = String.fromCharCode(65+index);
+    input.setAttribute('aria-label','将 '+letter+' 设为正确答案');
+    row.querySelector('.opt-text').setAttribute('aria-label','选项 '+letter);
     row.querySelector('.remove-opt').hidden = rows.length <= 2;
   });
 }
@@ -189,18 +196,18 @@ function renumberOptions() {
 function addOptionRow(value = '', checked = false, restoring = false) {
   const rowsBox = $('#option-rows');
   if (!restoring && rowsBox.children.length >= 26) {
-    setFormError('单选题最多支持 A 到 Z 共 26 个选项。');
+    setFormError('选择题最多支持 A 到 Z 共 26 个选项。');
     return;
   }
   const row = document.createElement('div');
   row.className = 'option-row';
   row.innerHTML = `
-    <input type="radio" name="correct-option" aria-label="设为正确答案">
+    <input type="${state.formType === 'MULTIPLE' ? 'checkbox' : 'radio'}" name="correct-option" aria-label="设为正确答案">
     <span class="opt-letter"></span>
     <input type="text" class="opt-text" placeholder="请输入选项内容" value="${esc(value)}">
     <button type="button" class="icon-btn remove-opt" aria-label="删除选项" title="删除选项">✕</button>`;
-  row.querySelector('input[type="radio"]').checked = checked;
-  row.querySelector('input[type="radio"]').addEventListener('change', () => setFormError(''));
+  row.querySelector('[name="correct-option"]').checked = checked;
+  row.querySelector('[name="correct-option"]').addEventListener('change', () => setFormError(''));
   row.querySelector('.remove-opt').addEventListener('click', () => {
     if (rowsBox.children.length <= 2) return;
     row.remove();
@@ -214,8 +221,8 @@ function setOptionRows(options, answerLetter) {
   const rowsBox = $('#option-rows');
   rowsBox.innerHTML = '';
   const items = Array.isArray(options) && options.length ? options : ['', '', '', ''];
-  const answerIndex = answerLetter ? answerLetter.toUpperCase().charCodeAt(0) - 65 : -1;
-  items.forEach((option, index) => addOptionRow(stripOptionPrefix(option), index === answerIndex, true));
+  const keys = new Set((answerLetter || '').toUpperCase().split(','));
+  items.forEach((option,index) => addOptionRow(stripOptionPrefix(option),keys.has(String.fromCharCode(65+index)),true));
   while (rowsBox.children.length < 2) addOptionRow('', false);
   renumberOptions();
 }
@@ -224,11 +231,20 @@ function setFormType(type) {
   state.formType = type;
   $$('#question-type-tabs button').forEach(button => {
     button.classList.toggle('active', button.dataset.type === type);
+    button.setAttribute('aria-pressed',String(button.dataset.type === type));
   });
-  $('#single-options-field').hidden = type !== 'SINGLE';
+  $('#single-options-field').hidden = !choice(type);
+  $('#fill-answer-field').hidden = type !== 'FILL';
+  $('#option-instructions').textContent = type === 'MULTIPLE' ?
+    '勾选至少两个正确答案。学生须全部选对才得分。' : '填写 2 到 26 个选项，选中一个作为正确答案。';
+  if (choice(type)) {
+    const controls = $$('#option-rows [name="correct-option"]');
+    if (type === 'SINGLE' && controls.filter(c => c.checked).length > 1) controls.forEach(c => c.checked = false);
+    for (const input of controls) input.type = type === 'MULTIPLE' ? 'checkbox' : 'radio';
+  }
   $('#tf-answer-field').hidden = type !== 'TRUE_FALSE';
   $('#short-answer-field').hidden = type !== 'SHORT';
-  if (type === 'SINGLE' && !$('#option-rows').children.length) {
+  if (choice(type) && !$('#option-rows').children.length) {
     setOptionRows([], null);
   }
   setFormError('');
@@ -265,9 +281,10 @@ function openQuestionDialog(questionId) {
       ? String(question.chapterId)
       : '';
     setFormType(question.type);
-    if (question.type === 'SINGLE') {
+    if (choice(question.type)) {
       setOptionRows(question.options || [], question.correctAnswer);
     }
+    if (question.type === 'FILL') $('#fill-answers').value = question.correctAnswer || '';
     if (question.type === 'TRUE_FALSE') {
       const value = question.correctAnswer === 'FALSE' ? 'FALSE' : 'TRUE';
       const radio = document.querySelector(`input[name="judge"][value="${value}"]`);
@@ -300,7 +317,7 @@ async function saveQuestion(event) {
 
   let options = [];
   let correctAnswer = null;
-  if (type === 'SINGLE') {
+  if (choice(type)) {
     const rows = $$('#option-rows .option-row');
     const texts = rows.map(row => row.querySelector('.opt-text').value.trim());
     if (texts.length > 26) {
@@ -308,7 +325,7 @@ async function saveQuestion(event) {
       return;
     }
     if (texts.length < 2) {
-      setFormError('单选题至少需要两个选项。');
+      setFormError('选择题至少需要两个选项。');
       return;
     }
     const emptyIndex = texts.findIndex(text => !text);
@@ -317,13 +334,22 @@ async function saveQuestion(event) {
       rows[emptyIndex].querySelector('.opt-text').focus();
       return;
     }
-    const answerIndex = rows.findIndex(row => row.querySelector('input[type="radio"]').checked);
-    if (answerIndex < 0) {
-      setFormError('请点击选项左侧的圆圈，设置正确答案。');
+    const selected = rows.flatMap((row,index) => row.querySelector('[name="correct-option"]').checked
+      ? [String.fromCharCode(65+index)] : []);
+    if (type === 'MULTIPLE' ? selected.length < 2 : selected.length !== 1) {
+      setFormError(type === 'MULTIPLE' ? '请勾选至少两个正确选项。' : '请选择一个正确选项。');
       return;
     }
     options = texts;
-    correctAnswer = String.fromCharCode(65 + answerIndex);
+    correctAnswer = selected.join(',');
+  } else if (type === 'FILL') {
+    const accepted = $('#fill-answers').value.split('\n').map(line => line.trim()).filter(Boolean);
+    if (!accepted.length || accepted.length>20 || accepted.some(line => line.length>200)) {
+      setFormError('请填写 1 到 20 个答案，每行一个，每个不超过 200 字。');
+      $('#fill-answers').focus();
+      return;
+    }
+    correctAnswer = accepted.join('\n');
   } else if (type === 'TRUE_FALSE') {
     const checked = document.querySelector('input[name="judge"]:checked');
     correctAnswer = checked ? checked.value : 'TRUE';

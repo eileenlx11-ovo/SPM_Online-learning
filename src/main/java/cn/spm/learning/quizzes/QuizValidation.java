@@ -1,8 +1,8 @@
 package cn.spm.learning.quizzes;
 
+import cn.spm.learning.common.QuestionRules;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 
 final class QuizValidation {
     private QuizValidation() {
@@ -15,24 +15,11 @@ final class QuizValidation {
         }
     }
 
-    static String singleAnswer(List<String> options, String answer) {
-        if (options == null || options.size() < 2) {
-            throw QuizException.invalid("单选题至少需要两个选项");
+    static String answerKey(String type, List<String> options, String answer) {
+        try {
+            return QuestionRules.answerKey(type,options,answer);
+        } catch (IllegalArgumentException invalid) {
+            throw QuizException.invalid(invalid.getMessage());
         }
-        if (options.size() > 26) {
-            throw QuizException.invalid("单选题最多使用 A 到 Z 共 26 个选项");
-        }
-        if (options.stream().anyMatch(o -> o == null || o.isBlank())) {
-            throw QuizException.invalid("选项内容不能为空");
-        }
-        if (answer == null || answer.isBlank()) {
-            throw QuizException.invalid("单选题必须填写正确答案");
-        }
-        String letter = answer.toUpperCase(Locale.ROOT);
-        int index = letter.length() == 1 ? letter.charAt(0) - 'A' : -1;
-        if (index < 0 || index >= options.size()) {
-            throw QuizException.invalid("单选题答案必须是选项字母，例如 A、B、C");
-        }
-        return letter;
     }
 }

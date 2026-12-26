@@ -1,5 +1,6 @@
 package cn.spm.learning.quizzes;
 
+import cn.spm.learning.common.QuestionRules;
 import cn.spm.learning.platform.AuditLog;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -8,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import static cn.spm.learning.quizzes.QuizDtos.*;
@@ -16,9 +16,7 @@ import static cn.spm.learning.quizzes.QuizDtos.*;
 /** 题库录入、修改和查询，只有该课程教师可以操作。 */
 @Service
 class QuestionService {
-    private static final Set<String> TYPES = Set.of("SINGLE", "TRUE_FALSE", "SHORT");
     private static final Set<String> DIFFICULTIES = Set.of("EASY", "MEDIUM", "HARD");
-    private static final Set<String> JUDGE_ANSWERS = Set.of("TRUE", "FALSE");
 
     private final QuestionRepository questions;
     private final QuizIdentity identity;
@@ -95,9 +93,6 @@ class QuestionService {
 
     private Validated validate(long courseId, Long chapterId, String type, String knowledgePoint,
                                String difficulty, String content, List<String> options, String correctAnswer) {
-        if (type == null || !TYPES.contains(type)) {
-            throw QuizException.invalid("题型必须是 SINGLE、TRUE_FALSE 或 SHORT");
-        }
         if (difficulty == null || !DIFFICULTIES.contains(difficulty)) {
             throw QuizException.invalid("难度必须是 EASY、MEDIUM 或 HARD");
         }
@@ -115,25 +110,11 @@ class QuestionService {
             throw QuizException.invalid("章节不属于该课程");
         }
 
-        String answer = correctAnswer == null ? null : correctAnswer.trim();
+        String answer = QuizValidation.answerKey(type,options,correctAnswer);
         String optionsJson = null;
-        switch (type) {
-            case "SINGLE" -> {
-                answer = QuizValidation.singleAnswer(options, answer);
-                optionsJson = writeOptions(options);
-                QuizValidation.checkText(optionsJson, "单选题选项");
-            }
-            case "TRUE_FALSE" -> {
-                if (answer == null) {
-                    throw QuizException.invalid("判断题必须填写正确答案");
-                }
-                answer = answer.toUpperCase(Locale.ROOT);
-                if (!JUDGE_ANSWERS.contains(answer)) {
-                    throw QuizException.invalid("判断题答案必须是 TRUE 或 FALSE");
-                }
-            }
-            case "SHORT" -> answer = null;
-            default -> throw QuizException.invalid("不支持的题型");
+        if (QuestionRules.choice(type)) {
+            optionsJson = writeOptions(options);
+            QuizValidation.checkText(optionsJson,"选择题选项");
         }
         return new Validated(chapterId, type, knowledgePoint.trim(), difficulty,
                 content.trim(), optionsJson, answer);

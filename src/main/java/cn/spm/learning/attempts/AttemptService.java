@@ -1,5 +1,7 @@
 package cn.spm.learning.attempts;
 
+import cn.spm.learning.common.QuestionRules;
+
 import cn.spm.learning.platform.AuditLog;
 import cn.spm.learning.platform.SubmissionGuard;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -123,7 +125,7 @@ public class AttemptService {
             validateSnapshot(item);
             validateAnswer(item.type(), options(item.optionsJson()), item.answerText(), true);
             if (!"SHORT".equals(item.type())) {
-                boolean correct = normalize(item.answerText()).equals(normalize(item.correctAnswer()));
+                boolean correct = QuestionRules.correct(item.type(), item.answerText(), item.correctAnswer());
                 repo.score(attemptId, item.questionId(), correct ? item.points() : BigDecimal.ZERO, null);
             }
         }
@@ -176,7 +178,7 @@ public class AttemptService {
         var item = repo.wrongBook(studentId).stream().filter(w -> w.questionId() == questionId)
                 .findFirst().orElseThrow(AttemptException::missing);
         validateAnswer(item.type(), options(item.optionsJson()), answerText, false);
-        boolean correct = normalize(answerText).equals(normalize(item.correctAnswer()));
+        boolean correct = QuestionRules.correct(item.type(), answerText, item.correctAnswer());
         repo.practiced(studentId, questionId);
         return new PracticeResult(questionId, correct,
                 correct ? "回答正确。" : "回答有误，请再试一次。", item.practiceCount() + 1);
@@ -242,30 +244,23 @@ public class AttemptService {
     }
 
     private void validateSnapshot(AttemptRepository.Item item) {
-        if (!Set.of("SINGLE", "TRUE_FALSE", "SHORT").contains(item.type()) || item.points().signum() <= 0)
-            throw AttemptException.conflict("试卷题目配置不完整，请联系教师");
-        if (!"SHORT".equals(item.type())) {
-            try { validateAnswer(item.type(), options(item.optionsJson()), item.correctAnswer(), false); }
-            catch (AttemptException ex) { throw AttemptException.conflict("试卷标准答案配置不完整，请联系教师"); }
+        if (item.points().signum() <= 0) throw AttemptException.conflict("试卷分值无效，请联系教师");
+        try {
+            QuestionRules.answerKey(item.type(),options(item.optionsJson()),item.correctAnswer());
+        } catch (IllegalArgumentException invalid) {
+            throw AttemptException.conflict("试卷标准答案配置不完整，请联系教师");
         }
     }
 
     private void validateAnswer(String type, List<String> options, String text, boolean allowBlank) {
-        if (text != null && text.length() > 20000) throw AttemptException.invalid("单题答案最多 20000 字符");
-        if (text == null || text.isBlank()) {
-            if (allowBlank) return;
-            throw AttemptException.invalid("请先选择答案");
+        try {
+            QuestionRules.checkResponse(type,options,text,allowBlank);
+        } catch (IllegalArgumentException invalid) {
+            throw AttemptException.invalid(invalid.getMessage());
         }
-        if ("TRUE_FALSE".equals(type) && !Set.of("TRUE", "FALSE").contains(text))
-            throw AttemptException.invalid("判断题答案应为 TRUE 或 FALSE");
-        if ("SINGLE".equals(type) && (text.length() != 1 || text.charAt(0) < 'A'
-                || text.charAt(0) > 'Z' || text.charAt(0) - 'A' >= options.size()))
-            throw AttemptException.invalid("请选择本题提供的单选选项");
     }
 
     private static BigDecimal total(List<AttemptRepository.Item> items) {
         return items.stream().map(AttemptRepository.Item::points).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
-
-    private static String normalize(String value) { return value == null ? "" : value.trim(); }
 }

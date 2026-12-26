@@ -1,3 +1,5 @@
+import { instructions } from './answers.mjs';
+
 export function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -21,7 +23,18 @@ export function answerFields(question, group, disabled) {
           String.fromCharCode(65 + i),
           String.fromCharCode(65 + i) + '. ' + option
         ]);
-  if (question.type === 'SHORT') {
+  if (instructions[question.type]) fieldset.append(el('p',instructions[question.type],'answer-instruction'));
+  if (question.type === 'FILL') {
+    const input = el('input',null,'fill-answer');
+    input.type = 'text';
+    input.name = group;
+    input.autocomplete = 'off';
+    input.maxLength = 200;
+    input.value = question.answerText || '';
+    input.placeholder = '填写答案';
+    input.setAttribute('aria-label','填空题答案');
+    fieldset.append(input);
+  } else if (question.type === 'SHORT') {
     const input = el('textarea');
     input.name = group;
     input.maxLength = 20000;
@@ -33,10 +46,10 @@ export function answerFields(question, group, disabled) {
     for (const [value, text] of answers) {
       const label = el('label', null, 'option');
       const input = el('input');
-      input.type = 'radio';
+      input.type = question.type === 'MULTIPLE' ? 'checkbox' : 'radio';
       input.name = group;
       input.value = value;
-      input.checked = question.answerText === value;
+      input.checked = (question.answerText || '').split(',').includes(value);
       label.append(input, el('span', text));
       fieldset.append(label);
     }

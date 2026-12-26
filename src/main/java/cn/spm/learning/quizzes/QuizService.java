@@ -99,9 +99,7 @@ class QuizService {
             if (question.courseId() != courseId) {
                 throw QuizException.invalid("题目不属于该课程：" + item.questionId());
             }
-            if ("SINGLE".equals(question.type())) {
-                QuizValidation.singleAnswer(options(question.optionsJson()), question.correctAnswer());
-            }
+            QuizValidation.answerKey(question.type(),options(question.optionsJson()),question.correctAnswer());
             snapshot.add(new QuizRepository.QuestionRow(question.id(), i + 1, question.type(),
                     question.knowledgePoint(), question.difficulty(), question.content(),
                     question.optionsJson(), question.correctAnswer(), points));
@@ -152,9 +150,7 @@ class QuizService {
         }
         // 旧草稿保存的是组卷时的快照，修改题库不会修正其中的选项。
         for (var question : snapshot) {
-            if ("SINGLE".equals(question.type())) {
-                QuizValidation.singleAnswer(options(question.optionsJson()), question.correctAnswer());
-            }
+            QuizValidation.answerKey(question.type(),options(question.optionsJson()),question.correctAnswer());
         }
         if (quizzes.publish(quizId, revision, Instant.now()) == 0) {
             throw QuizException.conflict("草稿已修改或已发布，请刷新后重新预览");

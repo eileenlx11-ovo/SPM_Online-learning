@@ -17,7 +17,7 @@ class GradeRepository {
 
     record User(long id, String displayName, String role) {}
     record Course(long id, String title, String status) {}
-    record Mistake(int positionNo, String answerText, String correctAnswer, List<String> options) {}
+    record Mistake(int positionNo, String type, String answerText, String correctAnswer, List<String> options) {}
     record Quiz(long id, String title, long courseId, String courseTitle, Instant publishedAt, long submittedCount, long pendingCount) {}
     record Item(int positionNo, String type, String content, BigDecimal points, BigDecimal score, String feedback) {}
     record Grade(long attemptId, long quizId, String title, long courseId, String courseTitle, long studentId,
@@ -110,14 +110,14 @@ class GradeRepository {
     // 仅在确认本人这次成绩可见后读取试卷快照。错题本按题号合并，不能用来还原某一次作答。
     List<Mistake> mistakes(long student, long attempt) {
         return db.sql("""
-                SELECT t.position_no,s.answer_text,t.correct_answer,t.options_json
+                SELECT t.position_no,t.type,s.answer_text,t.correct_answer,t.options_json
                 FROM attempts a JOIN answers s ON s.attempt_id=a.id
                 JOIN quiz_questions t ON t.quiz_id=a.quiz_id AND t.question_id=s.question_id
                 JOIN grade_publications p ON p.quiz_id=a.quiz_id AND a.graded_at<=p.published_at
                 WHERE a.student_id=? AND a.id=? AND a.status='GRADED' AND s.score<t.points
-                    AND t.type IN ('SINGLE','TRUE_FALSE')
+                    AND t.type <> 'SHORT'
                 ORDER BY t.position_no
-                """).params(student,attempt).query((rs,row) -> new Mistake(rs.getInt("position_no"),
+                """).params(student,attempt).query((rs,row) -> new Mistake(rs.getInt("position_no"),rs.getString("type"),
                 rs.getString("answer_text"),rs.getString("correct_answer"),options(rs.getString("options_json")))).list();
     }
 

@@ -1,10 +1,10 @@
+import { labels, displayValue } from '/site/answers.mjs'
 import { renderNav, courseFromUrl, courseLink, setCourse } from "/site/navigation.js";
 const $ = selector => document.querySelector(selector)
 const app = $('#app')
 const message = $('#message')
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const date = value => new Date(value).toLocaleString('zh-CN',{hour12:false})
-const types = {SINGLE:'单选',TRUE_FALSE:'判断',SHORT:'简答'}
 const score = g => g.totalScore ?? '待批'
 const table = (heads,rows) => '<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+
   '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
@@ -73,14 +73,6 @@ function syncCourse(course,quiz) {
   renderNav('grades',session.account,course)
 }
 
-function answerText(value,options) {
-  if(!value)return '未作答'
-  if(value==='TRUE')return '正确'
-  if(value==='FALSE')return '错误'
-  const option=options[value.toUpperCase().charCodeAt(0)-65]
-  return option?value+' · '+option:value
-}
-
 async function showDetail(g,onlyMistakes) {
   const seq=++detailVersion
   const mine=session.account.role==='STUDENT'
@@ -102,14 +94,14 @@ async function showDetail(g,onlyMistakes) {
     const items=g.items.filter(i=>!onlyMistakes||answers.has(i.positionNo))
     target.innerHTML=items.map(i=>{
       const w=answers.get(i.positionNo)
-      return `<hr><div class="row"><b>第 ${i.positionNo} 题 · ${types[i.type]}</b>
+      return `<hr><div class="row"><b>第 ${i.positionNo} 题 · ${labels[i.type]}</b>
         <b>${i.score??'待批'} / ${i.points}</b></div><p>${esc(i.content)}</p>
-        ${w?`<p class="mine">我的答案　${esc(answerText(w.answerText,w.options))}</p>
-             <p class="key">正确答案　${esc(answerText(w.correctAnswer,w.options))}</p>`:''}
+        ${w?`<p class="mine">我的答案　${esc(displayValue(i.type,w.answerText,w.options))}</p>
+             <p class="key">正确答案　${esc(displayValue(i.type,w.correctAnswer,w.options))}</p>`:''}
         ${i.feedback?'<p>教师评语 · '+esc(i.feedback)+'</p>':''}`
-    }).join('')||'<p>本次没有答错的单选题或判断题。</p>'
+    }).join('')||'<p>本次没有答错的客观题。</p>'
     if(onlyMistakes&&wrong.length) {
-      target.insertAdjacentHTML('afterbegin','<p>只列出这次答错的单选题和判断题。简答题评语见「评分详情」。</p>')
+      target.insertAdjacentHTML('afterbegin','<p>本次答错的客观题如下。</p>')
       target.insertAdjacentHTML('beforeend',
         `<a href="${courseLink('/attempts/study.html',g.courseId)}#wrong">去错题本练习</a>`)
     }

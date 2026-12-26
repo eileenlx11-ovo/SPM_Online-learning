@@ -671,6 +671,8 @@ dialog.modal::backdrop {
 
 .segmented {
   display: inline-flex;
+  flex-wrap:wrap;
+  max-width:100%;
   background: var(--soft);
   border-radius: 10px;
   padding: 4px;
@@ -701,7 +703,7 @@ dialog.modal::backdrop {
   margin-bottom: 8px;
 }
 
-.option-row input[type="radio"] {
+.option-row [name="correct-option"] {
   width: 17px;
   height: 17px;
   accent-color: var(--brand);
@@ -723,7 +725,7 @@ dialog.modal::backdrop {
   flex: none;
 }
 
-.option-row:has(input[type="radio"]:checked) .opt-letter {
+.option-row:has(input:checked) .opt-letter {
   background: var(--brand);
   color: #fff;
 }
@@ -1362,7 +1364,7 @@ dialog.modal::backdrop {
 #preview-error { padding:10px 22px; color:var(--danger); }
 .preview-note { position:sticky; top:0; z-index:2; padding:10px 20px; font-size:14px; margin:0; color:var(--brand-dark); background:var(--brand-soft); }
 .preview-question { scroll-margin-block:65px 100px; padding:21px 0; border-top:1px solid var(--line); }
-#preview .question input[type="radio"] { margin:6px 0 0; }
+#preview .question .option input { margin:6px 0 0; }
 #quiz-list .stem-text { min-width:135px; }
 #quiz-list .stem-sub { max-width:430px; overflow-wrap:anywhere; }
 .detail-score,.score-big,.answer-head { flex-wrap:wrap; }
@@ -1402,4 +1404,12 @@ dialog.modal::backdrop {
   .badge.single,.badge.submitted { background:#263f5c; }
   .badge.short,.badge.medium,.badge.draft { background:#48351f; }
   .badge.tf { background:#3b2d55; }
+}
+
+.fill-keys { display:block; white-space:normal; min-width:6em; max-width:18em; overflow-wrap:anywhere; }
+.answer-chip strong { white-space:normal; overflow-wrap:anywhere; }
+#question-type-tabs button { padding:8px 13px; }
+@media (max-width:560px) {
+  #question-type-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #question-type-tabs button { padding-inline:3px; }
 }
