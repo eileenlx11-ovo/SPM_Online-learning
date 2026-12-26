@@ -64,3 +64,64 @@ hr{border:0;border-top:1px solid #dbe6eb;margin:20px 0}
   .key{color:#95ead6;background:#123e36}
   .primary{background:#197c6d}
 }
+
+:root { --graph:#007562; --track:#e4eeef; --focus:#e9f7f3; --surface:#fff; --edge:#dce5eb; }
+[hidden] { display:none !important; }
+.analysis-charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:16px; gap:16px; }
+.analysis-charts section { margin:0; min-width:0; }
+.analysis-charts h2 { margin:0; }
+.analysis-charts p { margin:4px 0 16px; font-size:14px; }
+.item-rates { max-height:296px; overflow:auto; }
+.histogram button,.item-rates summary {
+  display:grid; width:100%; align-items:center; gap:12px; min-height:44px; padding:8px;
+  grid-template-columns:120px minmax(30px,1fr) minmax(48px,auto); text-align:left;
+  font-size:14px; border:1px solid transparent; border-radius:8px; cursor:pointer;
+}
+.histogram button:disabled { opacity:1; cursor:default; background:transparent; }
+.histogram b,.item-rates b { color:var(--graph); text-align:right; }
+.histogram button[aria-pressed=true],.histogram button:not(:disabled):hover,.item-rates summary:hover,
+.item-rates details[open] { background:var(--focus); border-radius:8px; }
+.histogram button[aria-pressed=true] { border-color:var(--graph); }
+.track { display:block; border-radius:5px; background:var(--track); }
+.track span { display:block; height:12px; background:var(--graph); border-radius:5px; }
+.item-rates summary { grid-template-columns:125px minmax(24px,1fr) 60px; }
+.item-rates summary::-webkit-details-marker { display:none; }
+.item-rates summary > span:first-child::before { content:"›"; display:inline-block; margin-right:7px; font-weight:700; }
+.item-rates details[open] summary > span:first-child::before { transform:rotate(90deg); }
+.item-rates details div { padding:0 10px 3px; font-size:14px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#selection { margin:0 0 12px; padding-left:10px; border-left:3px solid var(--graph); }
+#all-scores { padding:5px 10px; color:var(--graph); margin-left:6px; }
+.table-wrap,.trend-scroll { overflow:auto; }
+.timeline { margin:20px 0 8px; }
+.timeline h2 { font-size:17px; margin-bottom:4px; }
+.trend { display:flex; height:116px; position:relative; color:var(--graph); min-width:calc(var(--count)*82px); margin:36px 0 66px; }
+.trend svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.trend::before { content:""; position:absolute; inset:0; border-block:1px solid var(--edge);
+  background:linear-gradient(transparent 49.5%,var(--edge) 49.5%,var(--edge) 50.5%,transparent 50.5%); }
+.trend button { position:relative; flex:1; min-width:0; padding:0; border:0; background:transparent; }
+.trend button:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--graph) 6%,transparent); }
+.trend button:focus-visible { outline:2px solid var(--graph); outline-offset:-2px; }
+.point { position:absolute; left:50%; transform:translate(-50%,50%); border:3px solid var(--graph); width:13px; height:13px; background:var(--surface); border-radius:50%; }
+.trend button:is(:hover,:focus-visible) .point { background:var(--graph); }
+.point b { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); font-size:14px; }
+.caption { position:absolute; top:calc(100% + 10px); left:4px; right:4px; font-size:13px; }
+.caption small { display:block; font-size:13px; overflow:hidden; text-overflow:ellipsis; }
+#report .chart progress { min-width:0; }
+#report .chart b { white-space:nowrap; text-align:right; }
+@media(min-width:721px) {
+  #report .chart { grid-template-columns:minmax(80px,1fr) 2fr minmax(90px,auto); }
+}
+@media(max-width:850px) {
+  .analysis-charts { grid-template-columns:1fr; gap:12px; }
+}
+@media(max-width:450px) {
+  .histogram button,.item-rates summary { grid-template-columns:109px minmax(12px,1fr) 51px; font-size:13px; gap:6px; padding-inline:2px; }
+  .stats section { min-width:85px; padding:11px 8px; font-size:13px; }
+  .stats b { font-size:23px; }
+}
+@media(prefers-color-scheme:dark) {
+  :root { --graph:#81e0cc; --track:#374d49; --focus:#28423d; --surface:#1c2c2b; --edge:#425451; }
+}
+
+input::placeholder { color:#5b6b76; opacity:1; }
+@media(prefers-color-scheme:dark) { input::placeholder { color:#b1c7c2; } }
