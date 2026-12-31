@@ -422,10 +422,23 @@ gradeForm.addEventListener("submit", async (event) => {
       json: { fileId: grading.fileId, score, feedback }
     });
     if (state.grading !== grading) return;
+    const currentContext = context;
     closeGrade();
-    setGlobal("评分与评语已保存，学生可在本人提交记录中查看。", "ok");
     await loadAll();
+    if (context === currentContext) {
+      setGlobal("评分与评语已保存，学生可在本人提交记录中查看。", "ok");
+    }
   } catch (error) {
+    // 提交文件已被学生重新提交替换：旧 fileId 失效，关闭弹窗并刷新列表，避免继续用旧文件编号保存
+    if (error?.status === 409) {
+      const currentContext = context;
+      if (state.grading === grading) closeGrade();
+      await loadAll();
+      if (context === currentContext) {
+        setGlobal("该提交已更新（学生重新提交过），列表已刷新。请重新打开评分，下载最新文件后再保存。", "error");
+      }
+      return;
+    }
     if (state.grading === grading) setText(gradeMessage, explainError(error), "error");
   }
 });
